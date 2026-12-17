@@ -2,10 +2,10 @@
  *
  * Queue Model
  *
- * Queue Job Realm Schema defined in ../config/Database
+ * Queue jobs table schema defined in ../config/Database
  *
  */
-import Database from '../config/Database';
+import Database, { rowToJob } from '../config/Database';
 import uuid from 'react-native-uuid';
 import Worker from './Worker';
 import promiseReflect from 'promise-reflect';
@@ -18,19 +18,19 @@ export class Queue {
    * @constructor
    */
   constructor() {
-    this.realm = null;
+    this.db = null;
     this.worker = new Worker();
     this.status = 'inactive';
   }
 
   /**
    *
-   * Initializes the queue by connecting to Realm database.
+   * Initializes the queue by connecting to the SQLite database.
    *
    */
   async init() {
-    if (this.realm === null) {
-      this.realm = await Database.getRealmInstance();
+    if (this.db === null) {
+      this.db = Database.getInstance();
     }
   }
 
@@ -77,6 +77,7 @@ export class Queue {
    * @param payload {object} - Object of arbitrary data to be passed into worker function when job executes.
    * @param options {object} - Job related options like timeout etc. See README.md for job options info.
    * @param startQueue - {boolean} - Whether or not to immediately begin prcessing queue. If false queue.start() must be manually called.
+   * @return {string} - The id of the created job.
    */
   createJob(name, payload = {}, options = {}, startQueue = true) {
     if (!name) {
@@ -88,26 +89,29 @@ export class Queue {
       throw new Error('Invalid job option.');
     }
 
-    this.realm.write(() => {
-      this.realm.create('Job', {
-        id: uuid.v4(),
+    const id = uuid.v4();
+
+    this.db.execute(
+      'INSERT INTO jobs (id, name, payload, data, priority, active, timeout, created, failed) VALUES (?, ?, ?, ?, ?, 0, ?, ?, NULL)',
+      [
+        id,
         name,
-        payload: JSON.stringify(payload),
-        data: JSON.stringify({
+        JSON.stringify(payload),
+        JSON.stringify({
           attempts: options.attempts || 1
         }),
-        priority: options.priority || 0,
-        active: false,
-        timeout: (options.timeout >= 0) ? options.timeout : 25000,
-        created: new Date(),
-        failed: null
-      });
-    });
+        options.priority || 0,
+        (options.timeout >= 0) ? options.timeout : 25000,
+        new Date().getTime() // Not Date.now(), which callers (and tests) may stub.
+      ]
+    );
 
     // Start queue on job creation if it isn't running by default.
     if (startQueue && this.status === 'inactive') {
       this.start();
     }
+
+    return id;
   }
 
   /**
@@ -125,7 +129,7 @@ export class Queue {
    * This is useful, as an example, for OS background tasks which typically are time limited.
    *
    * NOTE: If lifespan is set, only jobs with a timeout property at least 500ms less than remaining lifespan will be processed
-   * during queue processing lifespan. This is to buffer for the small amount of time required to query Realm for suitable
+   * during queue processing lifespan. This is to buffer for the small amount of time required to query the database for suitable
    * jobs, and to mark such jobs as complete or failed when job finishes processing.
    *
    * IMPORTANT: Jobs with timeout set to 0 that run indefinitely will not be processed if the queue is running with a lifespan.
@@ -196,17 +200,12 @@ export class Queue {
    * @param sync {boolean} - This should be true if you want to guarantee job data is fresh. Otherwise you could receive job data that is not up to date if a write transaction is occuring concurrently.
    * @return {promise} - Promise that resolves to a collection of all the jobs in the queue.
    */
-  async getJobs(sync = false) {
-    if (sync) {
-      let jobs = null;
-      this.realm.write(() => {
-        jobs = Array.from(this.realm.objects('Job'));
-      });
+  async getJobs(sync = false) { // eslint-disable-line no-unused-vars
+    // SQLite reads are always consistent, so `sync` is kept only for API compatibility.
+    const { rows } = this.db.execute('SELECT * FROM jobs ORDER BY priority DESC, created ASC, rowid ASC');
 
-      return jobs;
-    } else {
-      return Array.from(await this.realm.objects('Job'));
-    }
+    // Array.from (not .map) so the result is a plain array of this JS context.
+    return Array.from(rows._array, rowToJob);
   }
 
   /**
@@ -224,64 +223,35 @@ export class Queue {
    * @return {promise} - Promise resolves to an array of job(s) to be processed next by the queue.
    */
   async getConcurrentJobs(queueLifespanRemaining = 0) {
-    let concurrentJobs = [];
+    const timeoutUpperBound = (queueLifespanRemaining - 500 > 0) ? queueLifespanRemaining - 499 : 0; // Only get jobs with timeout at least 500ms < queueLifespanRemaining.
 
-    this.realm.write(() => {
-      // Get next job from queue.
-      let nextJob = null;
+    // With a lifespan only inactive jobs with a timeout that fits are eligible. Without one, any non-failed
+    // job is eligible, including jobs left active by a crash/app kill (so they are re-attempted).
+    const where = (queueLifespanRemaining)
+      ? 'active = 0 AND failed IS NULL AND timeout > 0 AND timeout < ?'
+      : 'failed IS NULL';
+    const whereParams = (queueLifespanRemaining) ? [timeoutUpperBound] : [];
+    const order = 'ORDER BY priority DESC, created ASC, rowid ASC';
 
-      // Build query string
-      // If queueLife
-      const timeoutUpperBound = (queueLifespanRemaining - 500 > 0) ? queueLifespanRemaining - 499 : 0; // Only get jobs with timeout at least 500ms < queueLifespanRemaining.
+    const next = this.db.execute(`SELECT name FROM jobs WHERE ${where} ${order} LIMIT 1`, whereParams);
 
-      const initialQuery = (queueLifespanRemaining)
-        ? '(active == FALSE AND failed == null AND timeout > 0 AND timeout < ' + timeoutUpperBound + ') OR (active == FALSE AND failed == null AND timeout > 0 AND timeout < ' + timeoutUpperBound + ')'
-        : '(active == FALSE AND failed == null) OR (active == TRUE && failed == null)';
+    if (!next.rows.length) {
+      return [];
+    }
 
-      let jobs = Array.from(this.realm.objects('Job')
-        .filtered(initialQuery)
-        .sorted([['priority', true], ['created', false]]));
+    const nextJobName = next.rows._array[0].name;
+    const concurrency = this.worker.getConcurrency(nextJobName);
 
-      if (jobs.length) {
-        nextJob = jobs[0];
-      }
+    // Atomically claim up to `concurrency` related jobs.
+    const { rows } = this.db.execute(
+      `UPDATE jobs SET active = 1 WHERE id IN (SELECT id FROM jobs WHERE name = ? AND ${where} ${order} LIMIT ?) RETURNING *, rowid AS _rowid`,
+      [nextJobName, ...whereParams, concurrency]
+    );
 
-      // If next job exists, get concurrent related jobs appropriately.
-      if (nextJob) {
-        const concurrency = this.worker.getConcurrency(nextJob.name);
-
-        const allRelatedJobsQuery = (queueLifespanRemaining)
-          ? '(name == "'+ nextJob.name +'" AND active == FALSE AND failed == null AND timeout > 0 AND timeout < ' + timeoutUpperBound + ') OR (name == "'+ nextJob.name +'" AND active == FALSE AND failed == null AND timeout > 0 AND timeout < ' + timeoutUpperBound + ')'
-          : '(name == "'+ nextJob.name +'" AND active == FALSE AND failed == null) OR (name == "'+ nextJob.name +'" AND active == TRUE AND failed == null)';
-
-        const allRelatedJobs = this.realm.objects('Job')
-          .filtered(allRelatedJobsQuery)
-          .sorted([['priority', true], ['created', false]]);
-
-        let jobsToMarkActive = allRelatedJobs.slice(0, concurrency);
-
-        // Grab concurrent job ids to reselect jobs as marking these jobs as active will remove
-        // them from initial selection when write transaction exits.
-        // See: https://stackoverflow.com/questions/47359368/does-realm-support-select-for-update-style-read-locking/47363356#comment81772710_47363356
-        const concurrentJobIds = jobsToMarkActive.map( job => job.id);
-
-        // Mark concurrent jobs as active
-        jobsToMarkActive = jobsToMarkActive.map( job => {
-          job.active = true;
-        });
-
-        // Reselect now-active concurrent jobs by id.
-        const reselectQuery = concurrentJobIds.map( jobId => 'id == "' + jobId + '"').join(' OR ');
-        const reselectedJobs = Array.from(this.realm.objects('Job')
-          .filtered(reselectQuery)
-          .sorted([['priority', true], ['created', false]]));
-
-        concurrentJobs = reselectedJobs.slice(0, concurrency);
-      }
-    });
-
-    return concurrentJobs;
-
+    // RETURNING does not guarantee order, so re-sort to priority DESC, created ASC, rowid ASC.
+    return Array.from(rows._array)
+      .sort((a, b) => (b.priority - a.priority) || (a.created - b.created) || (a._rowid - b._rowid))
+      .map(rowToJob);
   }
 
   /**
@@ -297,12 +267,9 @@ export class Queue {
    * Job will be re-attempted up to the specified "attempts" setting (defaults to 1),
    * after which it will be marked as failed and not re-attempted further.
    *
-   * @param job {object} - Job realm model object
+   * @param job {object} - Job object
    */
   async processJob(job) {
-    // Data must be cloned off the realm job object for several lifecycle callbacks to work correctly.
-    // This is because realm job is deleted before some callbacks are called if job processed successfully.
-    // More info: https://github.com/billmalarky/react-native-queue/issues/2#issuecomment-361418965
     const jobName = job.name;
     const jobId = job.id;
     const jobPayload = JSON.parse(job.payload);
@@ -314,43 +281,40 @@ export class Queue {
       await this.worker.executeJob(job);
 
       // On successful job completion, remove job
-      this.realm.write(() => {
-        this.realm.delete(job);
-      });
+      this.db.execute('DELETE FROM jobs WHERE id = ?', [jobId]);
 
       // Job has processed successfully, fire onSuccess and onComplete job lifecycle callbacks.
       this.worker.executeJobLifecycleCallback('onSuccess', jobName, jobId, jobPayload);
       this.worker.executeJobLifecycleCallback('onComplete', jobName, jobId, jobPayload);
     } catch (error) {
       // Handle job failure logic, including retries.
-      let jobData = JSON.parse(job.data);
+      // Read the current data from the database: the passed job object may be stale
+      // (e.g. callers re-processing the same object), unlike the live Realm objects of old.
+      const current = this.db.execute('SELECT data FROM jobs WHERE id = ?', [jobId]);
+      let jobData = JSON.parse(current.rows.length ? current.rows._array[0].data : job.data);
       const errorMessage = error?.message || '';
 
-      this.realm.write(() => {
-        // Increment failed attempts number
-        if (!jobData.failedAttempts) {
-          jobData.failedAttempts = 1;
-        } else {
-          jobData.failedAttempts++;
-        }
+      // Increment failed attempts number
+      if (!jobData.failedAttempts) {
+        jobData.failedAttempts = 1;
+      } else {
+        jobData.failedAttempts++;
+      }
 
-        // Log error
-        if (!jobData.errors) {
-          jobData.errors = [ errorMessage ];
-        } else {
-          jobData.errors.push(errorMessage);
-        }
+      // Log error
+      if (!jobData.errors) {
+        jobData.errors = [ errorMessage ];
+      } else {
+        jobData.errors.push(errorMessage);
+      }
 
-        job.data = JSON.stringify(jobData);
+      // Reset active status, and mark job as failed if too many attempts.
+      const failed = (jobData.failedAttempts >= jobData.attempts) ? new Date().getTime() : null;
 
-        // Reset active status
-        job.active = false;
-
-        // Mark job as failed if too many attempts
-        if (jobData.failedAttempts >= jobData.attempts) {
-          job.failed = new Date();
-        }
-      });
+      this.db.execute(
+        'UPDATE jobs SET data = ?, active = 0, failed = ? WHERE id = ?',
+        [JSON.stringify(jobData), failed, jobId]
+      );
 
       // Execute job onFailure lifecycle callback.
       this.worker.executeJobLifecycleCallback('onFailure', jobName, jobId, jobPayload);
@@ -374,18 +338,9 @@ export class Queue {
    */
   flushQueue(jobName = null) {
     if (jobName) {
-      this.realm.write(() => {
-        let jobs = Array.from(this.realm.objects('Job')
-          .filtered('name == "' + jobName + '"'));
-
-        if (jobs.length) {
-          this.realm.delete(jobs);
-        }
-      });
+      this.db.execute('DELETE FROM jobs WHERE name = ?', [jobName]);
     } else {
-      this.realm.write(() => {
-        this.realm.deleteAll();
-      });
+      this.db.execute('DELETE FROM jobs');
     }
   }
 }
