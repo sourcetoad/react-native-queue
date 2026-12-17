@@ -85,7 +85,7 @@ export default class Worker {
    * If job has a timeout setting, job will fail with a timeout exception upon reaching timeout.
    *
    * @throws Throws error if no worker is currently assigned to passed in job name.
-   * @param job {object} - Job realm model object
+   * @param job {object} - Job object
    */
   async executeJob(job) {
     // If no worker assigned to job name, throw error.
@@ -93,7 +93,7 @@ export default class Worker {
       throw new Error('Job ' + job.name + ' does not have a worker assigned to it.');
     }
 
-    // Data must be cloned off the realm job object for the timeout logic promise race.
+    // Data is cloned off the job object for the timeout logic promise race.
     // More info: https://github.com/billmalarky/react-native-queue/issues/2#issuecomment-361418965
     const jobId = job.id;
     const jobName = job.name;
