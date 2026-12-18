@@ -43,7 +43,7 @@ export default class Worker {
       onSuccess: options.onSuccess || null,
       onFailure: options.onFailure || null,
       onFailed: options.onFailed || null,
-      onComplete: options.onComplete || null
+      onComplete: options.onComplete || null,
     };
 
     Worker.workers[jobName] = worker;
@@ -103,7 +103,7 @@ export default class Worker {
     if (jobTimeout > 0) {
       let timeoutPromise = new Promise((resolve, reject) => {
         setTimeout(() => {
-          reject(new Error('TIMEOUT: Job id: ' + jobId + ' timed out in ' + jobTimeout  + 'ms.'));
+          reject(new Error('TIMEOUT: Job id: ' + jobId + ' timed out in ' + jobTimeout + 'ms.'));
         }, jobTimeout);
       });
 

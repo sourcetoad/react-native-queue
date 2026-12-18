@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "env": {
+    "browser": true,
+    "es6": true
+  },
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "no-var": "error"
+  },
+  "overrides": [
+    {
+      "files": ["tests/**"],
+      "env": { "jest": true }
+    }
+  ],
+  "ignorePatterns": ["coverage/**"]
+}
