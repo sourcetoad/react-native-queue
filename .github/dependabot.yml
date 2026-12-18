@@ -4,6 +4,6 @@ updates:
     directory: /
     schedule:
       interval: weekly
-      day: "monday"
-      time: "08:00"
-      timezone: "America/New_York"
+      day: 'monday'
+      time: '08:00'
+      timezone: 'America/New_York'

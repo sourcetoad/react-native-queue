@@ -94,13 +94,13 @@ export class Queue {
         name,
         payload: JSON.stringify(payload),
         data: JSON.stringify({
-          attempts: options.attempts || 1
+          attempts: options.attempts || 1,
         }),
         priority: options.priority || 0,
         active: false,
-        timeout: (options.timeout >= 0) ? options.timeout : 25000,
+        timeout: options.timeout >= 0 ? options.timeout : 25000,
         created: new Date(),
-        failed: null
+        failed: null,
       });
     });
 
@@ -148,7 +148,7 @@ export class Queue {
 
     if (lifespan !== 0) {
       lifespanRemaining = lifespan - (Date.now() - startTime);
-      lifespanRemaining = (lifespanRemaining === 0) ? -1 : lifespanRemaining; // Handle exactly zero lifespan remaining edge case.
+      lifespanRemaining = lifespanRemaining === 0 ? -1 : lifespanRemaining; // Handle exactly zero lifespan remaining edge case.
       concurrentJobs = await this.getConcurrentJobs(lifespanRemaining);
     } else {
       concurrentJobs = await this.getConcurrentJobs();
@@ -156,7 +156,7 @@ export class Queue {
 
     while (this.status === 'active' && concurrentJobs.length) {
       // Loop over jobs and process them concurrently.
-      const processingJobs = concurrentJobs.map( job => {
+      const processingJobs = concurrentJobs.map((job) => {
         return this.processJob(job);
       });
 
@@ -167,7 +167,7 @@ export class Queue {
       // Get next batch of jobs.
       if (lifespan !== 0) {
         lifespanRemaining = lifespan - (Date.now() - startTime);
-        lifespanRemaining = (lifespanRemaining === 0) ? -1 : lifespanRemaining; // Handle exactly zero lifespan remaining edge case.
+        lifespanRemaining = lifespanRemaining === 0 ? -1 : lifespanRemaining; // Handle exactly zero lifespan remaining edge case.
         concurrentJobs = await this.getConcurrentJobs(lifespanRemaining);
       } else {
         concurrentJobs = await this.getConcurrentJobs();
@@ -232,15 +232,25 @@ export class Queue {
 
       // Build query string
       // If queueLife
-      const timeoutUpperBound = (queueLifespanRemaining - 500 > 0) ? queueLifespanRemaining - 499 : 0; // Only get jobs with timeout at least 500ms < queueLifespanRemaining.
+      const timeoutUpperBound = queueLifespanRemaining - 500 > 0 ? queueLifespanRemaining - 499 : 0; // Only get jobs with timeout at least 500ms < queueLifespanRemaining.
 
-      const initialQuery = (queueLifespanRemaining)
-        ? '(active == FALSE AND failed == null AND timeout > 0 AND timeout < ' + timeoutUpperBound + ') OR (active == FALSE AND failed == null AND timeout > 0 AND timeout < ' + timeoutUpperBound + ')'
+      const initialQuery = queueLifespanRemaining
+        ? '(active == FALSE AND failed == null AND timeout > 0 AND timeout < ' +
+          timeoutUpperBound +
+          ') OR (active == FALSE AND failed == null AND timeout > 0 AND timeout < ' +
+          timeoutUpperBound +
+          ')'
         : '(active == FALSE AND failed == null) OR (active == TRUE && failed == null)';
 
-      let jobs = Array.from(this.realm.objects('Job')
-        .filtered(initialQuery)
-        .sorted([['priority', true], ['created', false]]));
+      let jobs = Array.from(
+        this.realm
+          .objects('Job')
+          .filtered(initialQuery)
+          .sorted([
+            ['priority', true],
+            ['created', false],
+          ]),
+      );
 
       if (jobs.length) {
         nextJob = jobs[0];
@@ -250,38 +260,59 @@ export class Queue {
       if (nextJob) {
         const concurrency = this.worker.getConcurrency(nextJob.name);
 
-        const allRelatedJobsQuery = (queueLifespanRemaining)
-          ? '(name == "'+ nextJob.name +'" AND active == FALSE AND failed == null AND timeout > 0 AND timeout < ' + timeoutUpperBound + ') OR (name == "'+ nextJob.name +'" AND active == FALSE AND failed == null AND timeout > 0 AND timeout < ' + timeoutUpperBound + ')'
-          : '(name == "'+ nextJob.name +'" AND active == FALSE AND failed == null) OR (name == "'+ nextJob.name +'" AND active == TRUE AND failed == null)';
+        const allRelatedJobsQuery = queueLifespanRemaining
+          ? '(name == "' +
+            nextJob.name +
+            '" AND active == FALSE AND failed == null AND timeout > 0 AND timeout < ' +
+            timeoutUpperBound +
+            ') OR (name == "' +
+            nextJob.name +
+            '" AND active == FALSE AND failed == null AND timeout > 0 AND timeout < ' +
+            timeoutUpperBound +
+            ')'
+          : '(name == "' +
+            nextJob.name +
+            '" AND active == FALSE AND failed == null) OR (name == "' +
+            nextJob.name +
+            '" AND active == TRUE AND failed == null)';
 
-        const allRelatedJobs = this.realm.objects('Job')
+        const allRelatedJobs = this.realm
+          .objects('Job')
           .filtered(allRelatedJobsQuery)
-          .sorted([['priority', true], ['created', false]]);
+          .sorted([
+            ['priority', true],
+            ['created', false],
+          ]);
 
         let jobsToMarkActive = allRelatedJobs.slice(0, concurrency);
 
         // Grab concurrent job ids to reselect jobs as marking these jobs as active will remove
         // them from initial selection when write transaction exits.
         // See: https://stackoverflow.com/questions/47359368/does-realm-support-select-for-update-style-read-locking/47363356#comment81772710_47363356
-        const concurrentJobIds = jobsToMarkActive.map( job => job.id);
+        const concurrentJobIds = jobsToMarkActive.map((job) => job.id);
 
         // Mark concurrent jobs as active
-        jobsToMarkActive = jobsToMarkActive.map( job => {
+        jobsToMarkActive = jobsToMarkActive.map((job) => {
           job.active = true;
         });
 
         // Reselect now-active concurrent jobs by id.
-        const reselectQuery = concurrentJobIds.map( jobId => 'id == "' + jobId + '"').join(' OR ');
-        const reselectedJobs = Array.from(this.realm.objects('Job')
-          .filtered(reselectQuery)
-          .sorted([['priority', true], ['created', false]]));
+        const reselectQuery = concurrentJobIds.map((jobId) => 'id == "' + jobId + '"').join(' OR ');
+        const reselectedJobs = Array.from(
+          this.realm
+            .objects('Job')
+            .filtered(reselectQuery)
+            .sorted([
+              ['priority', true],
+              ['created', false],
+            ]),
+        );
 
         concurrentJobs = reselectedJobs.slice(0, concurrency);
       }
     });
 
     return concurrentJobs;
-
   }
 
   /**
@@ -336,7 +367,7 @@ export class Queue {
 
         // Log error
         if (!jobData.errors) {
-          jobData.errors = [ errorMessage ];
+          jobData.errors = [errorMessage];
         } else {
           jobData.errors.push(errorMessage);
         }
@@ -375,8 +406,7 @@ export class Queue {
   flushQueue(jobName = null) {
     if (jobName) {
       this.realm.write(() => {
-        let jobs = Array.from(this.realm.objects('Job')
-          .filtered('name == "' + jobName + '"'));
+        let jobs = Array.from(this.realm.objects('Job').filtered('name == "' + jobName + '"'));
 
         if (jobs.length) {
           this.realm.delete(jobs);
