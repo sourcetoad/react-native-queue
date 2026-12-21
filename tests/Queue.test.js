@@ -2,6 +2,7 @@
 import should from 'should'; // eslint-disable-line no-unused-vars
 import QueueFactory, { Queue } from '../Models/Queue';
 import Worker from '../Models/Worker';
+import Database from '../config/Database';
 
 describe('Models/Queue', function () {
   beforeEach(async () => {
@@ -873,29 +874,30 @@ describe('Models/Queue', function () {
     const queueNotInitialized = new Queue();
 
     queueNotInitialized.should.have.properties({
-      realm: null,
+      db: null,
       worker: new Worker(),
       status: 'inactive',
     });
   });
 
-  it('QueueFactory initializes Realm', async () => {
+  it('QueueFactory initializes the database', async () => {
     const queue = await QueueFactory();
 
-    queue.realm.constructor.name.should.equal('Realm');
+    queue.db.should.equal(Database.getInstance());
+    queue.db.execute.should.be.a.Function();
   });
 
-  it('init() Calling init() multiple times will only set queue.realm once.', async () => {
+  it('init() Calling init() multiple times will only set queue.db once.', async () => {
     const queue = await QueueFactory();
 
-    queue.realm.constructor.name.should.equal('Realm');
+    queue.db.should.equal(Database.getInstance());
 
-    // Overwrite realm instance to test it doesn't get set to the actual
-    // Realm singleton instance again in init() since queue.realm is no longer null.
-    queue.realm = 'arbitrary-string';
+    // Overwrite db instance to test it doesn't get set to the actual
+    // database singleton instance again in init() since queue.db is no longer null.
+    queue.db = 'arbitrary-string';
 
     queue.init();
-    queue.realm.should.equal('arbitrary-string');
+    queue.db.should.equal('arbitrary-string');
   });
 
   it('#addWorker() and removeWorker() should pass calls through to Worker class', async () => {

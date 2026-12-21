@@ -9,7 +9,7 @@ _Forked from [billmalarky/react-native-queue](https://github.com/billmalarky/rea
 [![Node.js CI](https://github.com/sourcetoad/react-native-queue/actions/workflows/build.yml/badge.svg)](https://github.com/sourcetoad/react-native-queue/actions/workflows/build.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/sourcetoad/react-native-queue/blob/master/LICENSE)
 
-A React Native at-least-once priority job queue / task queue backed by persistent Realm storage. Jobs will persist until completed, even if user closes and re-opens app. React Native Queue is easily integrated into OS background processes (services) so you can ensure the queue will continue to process until all jobs are completed even if app isn't in focus. It also plays well with Workers so your jobs can be thrown on the queue, then processed in dedicated worker threads for greatly improved processing performance.
+A React Native at-least-once priority job queue / task queue backed by persistent SQLite storage (via [react-native-nitro-sqlite](https://github.com/margelo/nitro-sqlite)). Jobs will persist until completed, even if user closes and re-opens app. React Native Queue is easily integrated into OS background processes (services) so you can ensure the queue will continue to process until all jobs are completed even if app isn't in focus. It also plays well with Workers so your jobs can be thrown on the queue, then processed in dedicated worker threads for greatly improved processing performance.
 
 ## Table of Contents
 
@@ -31,26 +31,26 @@ A React Native at-least-once priority job queue / task queue backed by persisten
   - queue.addWorker(name, workerFunction, options = {})
   - queue.createJob(name, payload = {}, options = {}, startQueue = true)
 - **Powerful options:** Easily modify default functionality. Set job timeouts, number of retry attempts, priority, job lifecycle callbacks, and worker concurrency with an options object. Start queue processing with a lifespan to easily meet OS background task time limits.
-- **Persistent Jobs:** Jobs are persisted with Realm. Because jobs persist, you can easily continue to process jobs across app restarts or in OS background tasks until completed or failed (or app is uninstalled).
+- **Persistent Jobs:** Jobs are persisted with SQLite. Because jobs persist, you can easily continue to process jobs across app restarts or in OS background tasks until completed or failed (or app is uninstalled).
 - **Powerful Integrations:** React Native Queue was designed to play well with others. The queue quickly integrates with a variety of OS background task and Worker packages so processing your jobs in a background service or dedicated thread have never been easier.
 
 ## React Native Compatibility
 
-At the core this package leverages [Realm](https://github.com/realm/realm-js/blob/main/COMPATIBILITY.md) which maintains its own compatibility. This produces
-an interesting problem as we depend on a package which enforces React Native compatibility, but peer to react native.
+Starting with 4.0.0 jobs are stored in SQLite using [react-native-nitro-sqlite](https://github.com/margelo/nitro-sqlite), which is a
+peer dependency (along with [react-native-nitro-modules](https://github.com/mrousavy/nitro)). Versions up to 3.x used
+[Realm](https://github.com/realm/realm-js), which MongoDB deprecated in September 2024.
 
-This means it's very crucial to respect to select the proper version and respect the peering.
-
-| Queue Version | Realm Version | React Native | Hermes Support |
-| ------------- | ------------- | ------------ | -------------- |
-| 3.0.0         | 20.1.0        | => 0.71.4    | Yes            |
-| 2.5.0         | 12.13.1       | => 0.71.4    | Yes            |
-| 2.4.0         | 12.6.1        | => 0.71.4    | Yes            |
-| 2.3.0         | 12.5.0        | => 0.71.4    | Yes            |
-| 2.2.0         | 11.10.1       | => 0.71.4    | Yes            |
-| 2.1.1         | 11.5.2        | => 0.71.4    | Yes            |
-| 2.1.0         | 11.5.1        | => 0.71.0    | Yes            |
-| 2.0.0         | 10.21.1       | => 0.64.0    | No             |
+| Queue Version | Storage              | React Native | Hermes Support |
+| ------------- | -------------------- | ------------ | -------------- |
+| 4.0.0         | nitro-sqlite 10.5.1+ | => 0.75.0    | Yes            |
+| 3.0.0         | Realm 20.1.0         | => 0.71.4    | Yes            |
+| 2.5.0         | Realm 12.13.1        | => 0.71.4    | Yes            |
+| 2.4.0         | Realm 12.6.1         | => 0.71.4    | Yes            |
+| 2.3.0         | Realm 12.5.0         | => 0.71.4    | Yes            |
+| 2.2.0         | Realm 11.10.1        | => 0.71.4    | Yes            |
+| 2.1.1         | Realm 11.5.2         | => 0.71.4    | Yes            |
+| 2.1.0         | Realm 11.5.1         | => 0.71.0    | Yes            |
+| 2.0.0         | Realm 10.21.1        | => 0.64.0    | No             |
 
 ## Example Use Cases
 
@@ -73,14 +73,22 @@ Need advanced task functionality like dedicated worker threads or OS services? E
 ## Installation
 
 ```bash
-$ npm install --save @sourcetoad/react-native-queue
+$ npm install --save @sourcetoad/react-native-queue react-native-nitro-sqlite react-native-nitro-modules
 ```
 
 Or
 
 ```bash
-$ yarn add @sourcetoad/react-native-queue
+$ yarn add @sourcetoad/react-native-queue react-native-nitro-sqlite react-native-nitro-modules
 ```
+
+Then install the iOS pods:
+
+```bash
+$ cd ios && pod install
+```
+
+Upgrading from an older major version? See [UPGRADE.md](UPGRADE.md).
 
 ## Basic Usage
 
@@ -253,11 +261,21 @@ queue.createJob(
 
 ## Testing with Jest
 
-Because realm will write database files to the root test directory when running jest tests, you will need to add the following to your gitignore file if you use tests.
+react-native-nitro-sqlite ships a Node mock backed by [better-sqlite3](https://github.com/WiseLibs/better-sqlite3) that
+stores databases in a temporary directory. Install `better-sqlite3` as a dev dependency and map the module in your Jest config:
 
-```text
-/reactNativeQueue.realm*
+```json
+{
+  "jest": {
+    "moduleNameMapper": {
+      "^react-native-nitro-sqlite$": "react-native-nitro-sqlite/mock"
+    },
+    "transformIgnorePatterns": ["node_modules/(?!react-native-nitro-sqlite)"]
+  }
+}
 ```
+
+Use `resetAllDatabases()` from `react-native-nitro-sqlite/mock` to wipe the databases between tests.
 
 ## Caveats
 
