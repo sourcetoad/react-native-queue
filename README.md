@@ -88,13 +88,7 @@ Then install the iOS pods:
 $ cd ios && pod install
 ```
 
-### Upgrading from 3.x
-
-4.0.0 replaces Realm with SQLite. The public API is unchanged. On first launch after upgrading, `queueFactory()` performs a
-one-time import of any jobs still stored in the old `reactNativeQueue.realm` file into SQLite, then deletes the Realm file.
-Imported jobs are reset to inactive so interrupted jobs are retried; failed jobs stay failed. If the import fails it is
-logged and retried on the next launch, and it never prevents the queue from starting. `realm` remains a dependency for this
-release only to perform that import and will be dropped in a later major version.
+Upgrading from an older major version? See [UPGRADE.md](UPGRADE.md).
 
 ## Basic Usage
 
