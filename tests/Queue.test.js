@@ -1,12 +1,9 @@
-// Define globals for eslint.
-/* global describe it beforeEach afterEach jest */
-
 // Load dependencies
 import should from 'should'; // eslint-disable-line no-unused-vars
 import QueueFactory, { Queue } from '../Models/Queue';
 import Worker from '../Models/Worker';
 
-describe('Models/Queue', function() {
+describe('Models/Queue', function () {
   beforeEach(async () => {
     // Make sure each test starts with a fresh database.
     const queue = await QueueFactory();
@@ -71,11 +68,16 @@ describe('Models/Queue', function() {
     });
 
     // Create a job but don't auto-start queue
-    queue.createJob(jobName, {
-      trackingName: jobName
-    }, {
-      timeout: 100
-    }, false);
+    queue.createJob(
+      jobName,
+      {
+        trackingName: jobName,
+      },
+      {
+        timeout: 100,
+      },
+      false,
+    );
 
     // startQueue is false so queue should not have started.
     queue.status.should.equal('inactive');
@@ -122,93 +124,153 @@ describe('Models/Queue', function() {
     // and throw error after jobs finish processing.
     let badJobs = [];
 
-    queue.addWorker(jobName, async (id, payload) => {
-      // Track jobs that exec
-      executedJobs.push(payload.trackingName);
+    queue.addWorker(
+      jobName,
+      async (id, payload) => {
+        // Track jobs that exec
+        executedJobs.push(payload.trackingName);
 
-      // Detect jobs that should't be picked up by lifespan queue.
-      if (remainingLifespan - 500 < payload.payloadOptionsTimeout) {
-        badJobs.push({id, payload});
-      }
+        // Detect jobs that should't be picked up by lifespan queue.
+        if (remainingLifespan - 500 < payload.payloadOptionsTimeout) {
+          badJobs.push({ id, payload });
+        }
 
-      remainingLifespan = remainingLifespan - payload.payloadTimeout;
+        remainingLifespan = remainingLifespan - payload.payloadTimeout;
 
-      await new Promise((resolve) => {
-        setTimeout(resolve, payload.payloadTimeout);
-        jest.advanceTimersByTime(payload.payloadOptionsTimeout);
-      });
-    }, { concurrency: 1});
+        await new Promise((resolve) => {
+          setTimeout(resolve, payload.payloadTimeout);
+          jest.advanceTimersByTime(payload.payloadOptionsTimeout);
+        });
+      },
+      { concurrency: 1 },
+    );
 
     // 2000 (lifespan) - 200 (job1)  - 200 (job2) - 1000 (job3) - 50 (job 4) - 100 (timeout value for job 5 overflows remaining lifespan + 500ms for buffer so job5 will not exec) < 500
 
     // Create a couple jobs
-    queue.createJob(jobName, {
-      trackingName: 'job1',
-      payloadTimeout: 200,
-      payloadOptionsTimeout: 300 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 300
-    }, false);
+    queue.createJob(
+      jobName,
+      {
+        trackingName: 'job1',
+        payloadTimeout: 200,
+        payloadOptionsTimeout: 300, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 300,
+      },
+      false,
+    );
 
     // Since more than one job can be written in 1 ms, we need to add a slight delay
     // in order to control the order jobs come off the queue (since they are time sorted)
     // If multiple jobs are written in the same ms, Realm can't be deterministic about job
     // ordering when we pop jobs off the top of the queue.
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
-    queue.createJob(jobName, {
-      trackingName: 'job2',
-      payloadTimeout: 200,
-      payloadOptionsTimeout: 300 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 300
-    }, false);
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    queue.createJob(
+      jobName,
+      {
+        trackingName: 'job2',
+        payloadTimeout: 200,
+        payloadOptionsTimeout: 300, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 300,
+      },
+      false,
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
-    queue.createJob(jobName, {
-      trackingName: 'job3',
-      payloadTimeout: 1000,
-      payloadOptionsTimeout: 1100 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 1100
-    }, false);
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    queue.createJob(
+      jobName,
+      {
+        trackingName: 'job3',
+        payloadTimeout: 1000,
+        payloadOptionsTimeout: 1100, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 1100,
+      },
+      false,
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
-    queue.createJob(jobName, {
-      trackingName: 'job4',
-      payloadTimeout: 500,
-      payloadOptionsTimeout: 600 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 600
-    }, false);
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    queue.createJob(
+      jobName,
+      {
+        trackingName: 'job4',
+        payloadTimeout: 500,
+        payloadOptionsTimeout: 600, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 600,
+      },
+      false,
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
-    queue.createJob(jobName, {
-      trackingName: 'job5',
-      payloadTimeout: 50,
-      payloadOptionsTimeout: 75 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 75
-    }, false);
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    queue.createJob(
+      jobName,
+      {
+        trackingName: 'job5',
+        payloadTimeout: 50,
+        payloadOptionsTimeout: 75, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 75,
+      },
+      false,
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
-    queue.createJob(jobName, {
-      trackingName: 'job6',
-      payloadTimeout: 25,
-      payloadOptionsTimeout: 100 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 100
-    }, false);
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    queue.createJob(
+      jobName,
+      {
+        trackingName: 'job6',
+        payloadTimeout: 25,
+        payloadOptionsTimeout: 100, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 100,
+      },
+      false,
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
-    queue.createJob(jobName, {
-      trackingName: 'job7',
-      payloadTimeout: 1100,
-      payloadOptionsTimeout: 1200 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 1200
-    }, false);
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    queue.createJob(
+      jobName,
+      {
+        trackingName: 'job7',
+        payloadTimeout: 1100,
+        payloadOptionsTimeout: 1200, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 1200,
+      },
+      false,
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
     // startQueue is false so queue should not have started.
     queue.status.should.equal('inactive');
@@ -226,7 +288,10 @@ describe('Models/Queue', function() {
     }
 
     if (badJobs.length) {
-      throw new Error('ERROR: Queue with lifespan picked up bad jobs it did not have enough remaining lifespan to execute: ' + JSON.stringify(badJobs));
+      throw new Error(
+        'ERROR: Queue with lifespan picked up bad jobs it did not have enough remaining lifespan to execute: ' +
+          JSON.stringify(badJobs),
+      );
     }
 
     // Queue should have stopped.
@@ -238,7 +303,7 @@ describe('Models/Queue', function() {
     // Check jobs that couldn't be picked up are still in the queue.
     const remainingJobs = await queue.getJobs(true);
 
-    const remainingJobNames = remainingJobs.map( job => {
+    const remainingJobNames = remainingJobs.map((job) => {
       const payload = JSON.parse(job.payload);
       return payload.trackingName;
     });
@@ -270,239 +335,376 @@ describe('Models/Queue', function() {
     // and throw error after jobs finish processing.
     let badJobs = [];
 
-    queue.addWorker(jobName, async (id, payload) => {
-      // Track jobs that exec
-      executedJobs.push(payload.trackingName);
+    queue.addWorker(
+      jobName,
+      async (id, payload) => {
+        // Track jobs that exec
+        executedJobs.push(payload.trackingName);
 
-      // Detect jobs that should't be picked up by lifespan queue.
-      if (remainingLifespan - 500 < payload.payloadOptionsTimeout) {
-        badJobs.push({id, payload});
-      }
-
-      remainingLifespan = remainingLifespan - payload.payloadTimeout;
-
-      await new Promise((resolve) => {
-        setTimeout(resolve, payload.payloadTimeout);
-        jest.advanceTimersByTime(payload.payloadTimeout);
-      });
-
-    }, { concurrency: 1});
-
-    queue.addWorker(anotherJobName, async (id, payload) => {
-      // Track jobs that exec
-      executedJobs.push(payload.trackingName);
-
-      // Detect jobs that should't be picked up by lifespan queue.
-      if (remainingLifespan - 500 < payload.payloadOptionsTimeout) {
-        badJobs.push({id, payload});
-      }
-
-      remainingLifespan = remainingLifespan - payload.payloadTimeout;
-
-      await new Promise((resolve) => {
-        setTimeout(resolve, payload.payloadTimeout);
-        jest.advanceTimersByTime(payload.payloadTimeout);
-      });
-    }, { concurrency: 1});
-
-    queue.addWorker(timeoutJobName, async (id, payload) => {
-      // Track jobs that exec
-      executedJobs.push(payload.trackingName);
-
-      // Detect jobs that should't be picked up by lifespan queue.
-      if (remainingLifespan - 500 < payload.payloadOptionsTimeout) {
-        badJobs.push({id, payload});
-      }
-
-      remainingLifespan = remainingLifespan - payload.payloadOptionsTimeout;
-
-      await new Promise((resolve) => {
-        setTimeout(resolve, payload.payloadTimeout);
-
-        // use the payloadOptionsTimeout if timeout exceeds the max queue lifespan
-        if (payload.trackingName === 'job6-timeout-job-name-payloadTimeout(10000)-timeout(500)-priority(0)') {
-          jest.advanceTimersByTime(payload.payloadOptionsTimeout);
-        } else {
-          jest.advanceTimersByTime(payload.payloadTimeout);
+        // Detect jobs that should't be picked up by lifespan queue.
+        if (remainingLifespan - 500 < payload.payloadOptionsTimeout) {
+          badJobs.push({ id, payload });
         }
-      });
-    }, { concurrency: 1});
 
-    queue.addWorker(concurrentJobName, async (id, payload) => {
-      // Track jobs that exec
-      executedJobs.push(payload.trackingName);
-
-      // Detect jobs that should't be picked up by lifespan queue.
-      if (remainingLifespan - 500 < payload.payloadOptionsTimeout) {
-        badJobs.push({id, payload});
-      }
-
-      // Since these all run concurrently, only subtract the job with the longest
-      // timeout that will presumably finish last.
-      if (payload.payloadTimeout === 600) {
         remainingLifespan = remainingLifespan - payload.payloadTimeout;
-      }
 
-      await new Promise((resolve) => {
-        setTimeout(resolve, payload.payloadTimeout);
+        await new Promise((resolve) => {
+          setTimeout(resolve, payload.payloadTimeout);
+          jest.advanceTimersByTime(payload.payloadTimeout);
+        });
+      },
+      { concurrency: 1 },
+    );
+
+    queue.addWorker(
+      anotherJobName,
+      async (id, payload) => {
+        // Track jobs that exec
+        executedJobs.push(payload.trackingName);
+
+        // Detect jobs that should't be picked up by lifespan queue.
+        if (remainingLifespan - 500 < payload.payloadOptionsTimeout) {
+          badJobs.push({ id, payload });
+        }
+
+        remainingLifespan = remainingLifespan - payload.payloadTimeout;
+
+        await new Promise((resolve) => {
+          setTimeout(resolve, payload.payloadTimeout);
+          jest.advanceTimersByTime(payload.payloadTimeout);
+        });
+      },
+      { concurrency: 1 },
+    );
+
+    queue.addWorker(
+      timeoutJobName,
+      async (id, payload) => {
+        // Track jobs that exec
+        executedJobs.push(payload.trackingName);
+
+        // Detect jobs that should't be picked up by lifespan queue.
+        if (remainingLifespan - 500 < payload.payloadOptionsTimeout) {
+          badJobs.push({ id, payload });
+        }
+
+        remainingLifespan = remainingLifespan - payload.payloadOptionsTimeout;
+
+        await new Promise((resolve) => {
+          setTimeout(resolve, payload.payloadTimeout);
+
+          // use the payloadOptionsTimeout if timeout exceeds the max queue lifespan
+          if (
+            payload.trackingName ===
+            'job6-timeout-job-name-payloadTimeout(10000)-timeout(500)-priority(0)'
+          ) {
+            jest.advanceTimersByTime(payload.payloadOptionsTimeout);
+          } else {
+            jest.advanceTimersByTime(payload.payloadTimeout);
+          }
+        });
+      },
+      { concurrency: 1 },
+    );
+
+    queue.addWorker(
+      concurrentJobName,
+      async (id, payload) => {
+        // Track jobs that exec
+        executedJobs.push(payload.trackingName);
+
+        // Detect jobs that should't be picked up by lifespan queue.
+        if (remainingLifespan - 500 < payload.payloadOptionsTimeout) {
+          badJobs.push({ id, payload });
+        }
+
         // Since these all run concurrently, only subtract the job with the longest
         // timeout that will presumably finish last.
-        if (payload.trackingName === 'job11-concurrent-job-name-payloadTimeout(600)-timeout(700)-priority(0)') {
-          jest.advanceTimersByTime(600);
-        } else {
-          jest.advanceTimersByTime(0);
+        if (payload.payloadTimeout === 600) {
+          remainingLifespan = remainingLifespan - payload.payloadTimeout;
         }
-      });
 
-    }, { concurrency: 4});
+        await new Promise((resolve) => {
+          setTimeout(resolve, payload.payloadTimeout);
+          // Since these all run concurrently, only subtract the job with the longest
+          // timeout that will presumably finish last.
+          if (
+            payload.trackingName ===
+            'job11-concurrent-job-name-payloadTimeout(600)-timeout(700)-priority(0)'
+          ) {
+            jest.advanceTimersByTime(600);
+          } else {
+            jest.advanceTimersByTime(0);
+          }
+        });
+      },
+      { concurrency: 4 },
+    );
 
     // Create a couple jobs
-    queue.createJob(jobName, {
-      trackingName: 'job1-job-name-payloadTimeout(100)-timeout(200)-priority(-1)',
-      payloadTimeout: 100,
-      payloadOptionsTimeout: 200 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 200,
-      priority: -1
-    }, false);
+    queue.createJob(
+      jobName,
+      {
+        trackingName: 'job1-job-name-payloadTimeout(100)-timeout(200)-priority(-1)',
+        payloadTimeout: 100,
+        payloadOptionsTimeout: 200, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 200,
+        priority: -1,
+      },
+      false,
+    );
 
     // Since more than one job can be written in 1 ms, we need to add a slight delay
     // in order to control the order jobs come off the queue (since they are time sorted)
     // If multiple jobs are written in the same ms, Realm can't be deterministic about job
     // ordering when we pop jobs off the top of the queue.
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
-    queue.createJob(anotherJobName, {
-      trackingName: 'job2-another-job-name-payloadTimeout(1000)-timeout(1100)-priority(0)',
-      payloadTimeout: 1000,
-      payloadOptionsTimeout: 1100 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 1100
-    }, false);
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    queue.createJob(
+      anotherJobName,
+      {
+        trackingName: 'job2-another-job-name-payloadTimeout(1000)-timeout(1100)-priority(0)',
+        payloadTimeout: 1000,
+        payloadOptionsTimeout: 1100, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 1100,
+      },
+      false,
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
-    queue.createJob(anotherJobName, {
-      trackingName: 'job3-another-job-name-payloadTimeout(750)-timeout(800)-priority(10)',
-      payloadTimeout: 750,
-      payloadOptionsTimeout: 800 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 800,
-      priority: 10
-    }, false);
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    queue.createJob(
+      anotherJobName,
+      {
+        trackingName: 'job3-another-job-name-payloadTimeout(750)-timeout(800)-priority(10)',
+        payloadTimeout: 750,
+        payloadOptionsTimeout: 800, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 800,
+        priority: 10,
+      },
+      false,
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
-    queue.createJob(jobName, {
-      trackingName: 'job4-job-name-payloadTimeout(10000)-timeout(10100)-priority(0)',
-      payloadTimeout: 10000,
-      payloadOptionsTimeout: 10100 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 10100
-    }, false);
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    queue.createJob(
+      jobName,
+      {
+        trackingName: 'job4-job-name-payloadTimeout(10000)-timeout(10100)-priority(0)',
+        payloadTimeout: 10000,
+        payloadOptionsTimeout: 10100, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 10100,
+      },
+      false,
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
-    queue.createJob(jobName, {
-      trackingName: 'job5-job-name-payloadTimeout(400)-timeout(500)-priority(0)',
-      payloadTimeout: 400,
-      payloadOptionsTimeout: 500 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 500
-    }, false);
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    queue.createJob(
+      jobName,
+      {
+        trackingName: 'job5-job-name-payloadTimeout(400)-timeout(500)-priority(0)',
+        payloadTimeout: 400,
+        payloadOptionsTimeout: 500, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 500,
+      },
+      false,
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
-    queue.createJob(timeoutJobName, {
-      trackingName: 'job6-timeout-job-name-payloadTimeout(10000)-timeout(500)-priority(0)',
-      payloadTimeout: 10000,
-      payloadOptionsTimeout: 500 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 500
-    }, false);
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    queue.createJob(
+      timeoutJobName,
+      {
+        trackingName: 'job6-timeout-job-name-payloadTimeout(10000)-timeout(500)-priority(0)',
+        payloadTimeout: 10000,
+        payloadOptionsTimeout: 500, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 500,
+      },
+      false,
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
-    queue.createJob(jobName, {
-      trackingName: 'job7-job-name-payloadTimeout(1000)-timeout(1100)-priority(1)',
-      payloadTimeout: 1000,
-      payloadOptionsTimeout: 1100 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 1100,
-      priority: 1
-    }, false);
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    queue.createJob(
+      jobName,
+      {
+        trackingName: 'job7-job-name-payloadTimeout(1000)-timeout(1100)-priority(1)',
+        payloadTimeout: 1000,
+        payloadOptionsTimeout: 1100, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 1100,
+        priority: 1,
+      },
+      false,
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
     // Create concurrent jobs
-    queue.createJob(concurrentJobName, {
-      trackingName: 'job8-concurrent-job-name-payloadTimeout(500)-timeout(600)-priority(0)',
-      payloadTimeout: 500,
-      payloadOptionsTimeout: 600 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 600,
-      priority: 0
-    }, false);
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    queue.createJob(
+      concurrentJobName,
+      {
+        trackingName: 'job8-concurrent-job-name-payloadTimeout(500)-timeout(600)-priority(0)',
+        payloadTimeout: 500,
+        payloadOptionsTimeout: 600, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 600,
+        priority: 0,
+      },
+      false,
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
-    queue.createJob(concurrentJobName, {
-      trackingName: 'job9-concurrent-job-name-payloadTimeout(510)-timeout(600)-priority(0)',
-      payloadTimeout: 510,
-      payloadOptionsTimeout: 600 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 600,
-      priority: 0
-    }, false);
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    queue.createJob(
+      concurrentJobName,
+      {
+        trackingName: 'job9-concurrent-job-name-payloadTimeout(510)-timeout(600)-priority(0)',
+        payloadTimeout: 510,
+        payloadOptionsTimeout: 600, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 600,
+        priority: 0,
+      },
+      false,
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
-    queue.createJob(concurrentJobName, {
-      trackingName: 'job10-concurrent-job-name-payloadTimeout(10000)-timeout(10100)-priority(0)', // THIS JOB WILL BE SKIPPED BY getConcurrentJobs() due to timeout too long.
-      payloadTimeout: 10000,
-      payloadOptionsTimeout: 10100 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 10100,
-      priority: 0
-    }, false);
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    queue.createJob(
+      concurrentJobName,
+      {
+        trackingName: 'job10-concurrent-job-name-payloadTimeout(10000)-timeout(10100)-priority(0)', // THIS JOB WILL BE SKIPPED BY getConcurrentJobs() due to timeout too long.
+        payloadTimeout: 10000,
+        payloadOptionsTimeout: 10100, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 10100,
+        priority: 0,
+      },
+      false,
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
-    queue.createJob(concurrentJobName, {
-      trackingName: 'job11-concurrent-job-name-payloadTimeout(600)-timeout(700)-priority(0)',
-      payloadTimeout: 600,
-      payloadOptionsTimeout: 700 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 700,
-      priority: 0
-    }, false);
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    queue.createJob(
+      concurrentJobName,
+      {
+        trackingName: 'job11-concurrent-job-name-payloadTimeout(600)-timeout(700)-priority(0)',
+        payloadTimeout: 600,
+        payloadOptionsTimeout: 700, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 700,
+        priority: 0,
+      },
+      false,
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
-    queue.createJob(jobName, {
-      trackingName: 'job12-job-name-payloadTimeout(100)-timeout(200)-priority(0)',
-      payloadTimeout: 100,
-      payloadOptionsTimeout: 200 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 200
-    }, false);
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    queue.createJob(
+      jobName,
+      {
+        trackingName: 'job12-job-name-payloadTimeout(100)-timeout(200)-priority(0)',
+        payloadTimeout: 100,
+        payloadOptionsTimeout: 200, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 200,
+      },
+      false,
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
-    queue.createJob(jobName, {
-      trackingName: 'job13-job-name-payloadTimeout(400)-timeout(500)-priority(0)', // THIS JOB WON'T BE RUN BECAUSE THE TIMEOUT IS 500 AND ONLY 950ms left by this pount. 950 - 500 = 450 and 500 remaining is min for job to be pulled.
-      payloadTimeout: 400,
-      payloadOptionsTimeout: 500 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 500
-    }, false);
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    queue.createJob(
+      jobName,
+      {
+        trackingName: 'job13-job-name-payloadTimeout(400)-timeout(500)-priority(0)', // THIS JOB WON'T BE RUN BECAUSE THE TIMEOUT IS 500 AND ONLY 950ms left by this pount. 950 - 500 = 450 and 500 remaining is min for job to be pulled.
+        payloadTimeout: 400,
+        payloadOptionsTimeout: 500, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 500,
+      },
+      false,
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
-    queue.createJob(jobName, {
-      trackingName: 'job14-job-name-payloadTimeout(100)-timeout(200)-priority(0)',
-      payloadTimeout: 100,
-      payloadOptionsTimeout: 200 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 200
-    }, false);
-    await new Promise((resolve) => { setTimeout(resolve, 25); jest.advanceTimersByTime(25); });
+    queue.createJob(
+      jobName,
+      {
+        trackingName: 'job14-job-name-payloadTimeout(100)-timeout(200)-priority(0)',
+        payloadTimeout: 100,
+        payloadOptionsTimeout: 200, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 200,
+      },
+      false,
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+      jest.advanceTimersByTime(25);
+    });
 
-    queue.createJob(jobName, {
-      trackingName: 'job15-job-name-payloadTimeout(500)-timeout(600)-priority(0)', // THIS JOB WON'T BE RUN BECAUSE out of time!
-      payloadTimeout: 500,
-      payloadOptionsTimeout: 600 // Mirror the actual job options timeout in payload so we can use it for testing.
-    }, {
-      timeout: 600
-    }, false);
+    queue.createJob(
+      jobName,
+      {
+        trackingName: 'job15-job-name-payloadTimeout(500)-timeout(600)-priority(0)', // THIS JOB WON'T BE RUN BECAUSE out of time!
+        payloadTimeout: 500,
+        payloadOptionsTimeout: 600, // Mirror the actual job options timeout in payload so we can use it for testing.
+      },
+      {
+        timeout: 600,
+      },
+      false,
+    );
 
     // startQueue is false so queue should not have started.
     queue.status.should.equal('inactive');
@@ -520,7 +722,10 @@ describe('Models/Queue', function() {
     }
 
     if (badJobs.length) {
-      throw new Error('ERROR: Queue with lifespan picked up bad jobs it did not have enough remaining lifespan to execute: ' + JSON.stringify(badJobs));
+      throw new Error(
+        'ERROR: Queue with lifespan picked up bad jobs it did not have enough remaining lifespan to execute: ' +
+          JSON.stringify(badJobs),
+      );
     }
 
     // Queue should have stopped.
@@ -538,12 +743,12 @@ describe('Models/Queue', function() {
       'job11-concurrent-job-name-payloadTimeout(600)-timeout(700)-priority(0)',
       'job12-job-name-payloadTimeout(100)-timeout(200)-priority(0)',
       'job14-job-name-payloadTimeout(100)-timeout(200)-priority(0)',
-      'job1-job-name-payloadTimeout(100)-timeout(200)-priority(-1)'
+      'job1-job-name-payloadTimeout(100)-timeout(200)-priority(-1)',
     ]);
 
     // Check jobs that couldn't be picked up are still in the queue.
     const remainingJobs = await queue.getJobs(true);
-    const remainingJobNames = remainingJobs.map( job => {
+    const remainingJobNames = remainingJobs.map((job) => {
       const payload = JSON.parse(job.payload);
       return payload.trackingName;
     });
@@ -555,9 +760,8 @@ describe('Models/Queue', function() {
       'job6-timeout-job-name-payloadTimeout(10000)-timeout(500)-priority(0)',
       'job10-concurrent-job-name-payloadTimeout(10000)-timeout(10100)-priority(0)',
       'job13-job-name-payloadTimeout(400)-timeout(500)-priority(0)',
-      'job15-job-name-payloadTimeout(500)-timeout(600)-priority(0)'
+      'job15-job-name-payloadTimeout(500)-timeout(600)-priority(0)',
     ]);
-
   });
 
   it('#start(lifespan) "Zero lifespanRemaining" edge case #1 is properly handled.', async () => {
@@ -575,9 +779,14 @@ describe('Models/Queue', function() {
     });
 
     // Create a job
-    queue.createJob(jobName, {}, {
-      timeout: 100 // Timeout must be set to test that job still isn't grabbed during "zero lifespanRemaining" edge case.
-    }, false);
+    queue.createJob(
+      jobName,
+      {},
+      {
+        timeout: 100, // Timeout must be set to test that job still isn't grabbed during "zero lifespanRemaining" edge case.
+      },
+      false,
+    );
 
     // startQueue is false so queue should not have started.
     queue.status.should.equal('inactive');
@@ -612,17 +821,29 @@ describe('Models/Queue', function() {
     });
 
     // Create jobs
-    queue.createJob(jobName, {}, {
-      timeout: 100 // Timeout must be set to test that job still isn't grabbed during "zero lifespanRemaining" edge case.
-    }, false);
+    queue.createJob(
+      jobName,
+      {},
+      {
+        timeout: 100, // Timeout must be set to test that job still isn't grabbed during "zero lifespanRemaining" edge case.
+      },
+      false,
+    );
 
-    await new Promise((resolve) => { setTimeout(resolve, 25); }); // Space out inserts so time sorting is deterministic.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+    }); // Space out inserts so time sorting is deterministic.
 
-    queue.createJob(jobName, {
-      testIdentifier: 'this is 2nd job'
-    }, {
-      timeout: 100 // Timeout must be set to test that job still isn't grabbed during "zero lifespanRemaining" edge case.
-    }, false);
+    queue.createJob(
+      jobName,
+      {
+        testIdentifier: 'this is 2nd job',
+      },
+      {
+        timeout: 100, // Timeout must be set to test that job still isn't grabbed during "zero lifespanRemaining" edge case.
+      },
+      false,
+    );
 
     // startQueue is false so queue should not have started.
     queue.status.should.equal('inactive');
@@ -654,7 +875,7 @@ describe('Models/Queue', function() {
     queueNotInitialized.should.have.properties({
       realm: null,
       worker: new Worker(),
-      status: 'inactive'
+      status: 'inactive',
     });
   });
 
@@ -681,7 +902,7 @@ describe('Models/Queue', function() {
     const queue = await QueueFactory();
     const workerOptions = {
       concurrency: 4,
-      onSuccess: async () => {}
+      onSuccess: async () => {},
     };
 
     queue.addWorker('job-name', () => {}, workerOptions);
@@ -694,7 +915,7 @@ describe('Models/Queue', function() {
       onSuccess: workerOptions.onSuccess,
       onFailure: null,
       onFailed: null,
-      onComplete: null
+      onComplete: null,
     });
 
     queue.removeWorker('job-name');
@@ -721,18 +942,28 @@ describe('Models/Queue', function() {
     queue.addWorker(jobName, () => {});
 
     try {
-      await queue.createJob(jobName, {}, {
-        timeout: -100
-      }, false);
+      await queue.createJob(
+        jobName,
+        {},
+        {
+          timeout: -100,
+        },
+        false,
+      );
       throw new Error('createJob() should validate job timeout option.');
     } catch (error) {
       error.should.deepEqual(new Error('Invalid job option.'));
     }
 
     try {
-      await queue.createJob(jobName, {}, {
-        attempts: -100
-      }, false);
+      await queue.createJob(
+        jobName,
+        {},
+        {
+          attempts: -100,
+        },
+        false,
+      );
       throw new Error('createJob() should validate job attempts option.');
     } catch (error) {
       error.should.deepEqual(new Error('Invalid job option.'));
@@ -759,10 +990,10 @@ describe('Models/Queue', function() {
     jobParsed.should.have.properties({
       name: jobName,
       payload: JSON.stringify({}),
-      data: JSON.stringify({attempts: 1}),
+      data: JSON.stringify({ attempts: 1 }),
       priority: 0,
       active: false,
-      timeout: 25000
+      timeout: 25000,
     });
   });
 
@@ -770,7 +1001,7 @@ describe('Models/Queue', function() {
     const queue = await QueueFactory();
     const jobName = 'job-name';
     const payload = { data: 'example-data' };
-    const jobOptions = { priority: 4, timeout: 3000, attempts: 3};
+    const jobOptions = { priority: 4, timeout: 3000, attempts: 3 };
 
     queue.addWorker(jobName, () => {});
     queue.createJob(jobName, payload, jobOptions, false);
@@ -785,10 +1016,10 @@ describe('Models/Queue', function() {
     parsedJob.should.have.properties({
       name: jobName,
       payload: JSON.stringify(payload),
-      data: JSON.stringify({attempts: jobOptions.attempts}),
+      data: JSON.stringify({ attempts: jobOptions.attempts }),
       priority: jobOptions.priority,
       active: false,
-      timeout: jobOptions.timeout
+      timeout: jobOptions.timeout,
     });
   });
 
@@ -796,7 +1027,7 @@ describe('Models/Queue', function() {
     const queue = await QueueFactory();
     const jobName = 'job-name';
     const payload = { data: 'example-data' };
-    const jobOptions = { priority: 4, timeout: 3000, attempts: 3};
+    const jobOptions = { priority: 4, timeout: 3000, attempts: 3 };
 
     queue.addWorker(jobName, () => {});
 
@@ -813,7 +1044,7 @@ describe('Models/Queue', function() {
     const queue = await QueueFactory();
     const jobName = 'job-name';
     const payload = { data: 'example-data' };
-    const jobOptions = { priority: 4, timeout: 3000, attempts: 3};
+    const jobOptions = { priority: 4, timeout: 3000, attempts: 3 };
 
     let counter = 0; // Incrementing this will be our job "work".
 
@@ -861,12 +1092,11 @@ describe('Models/Queue', function() {
     const queue = await QueueFactory();
     const jobName = 'job-name';
     const payload = { data: 'example-data' };
-    const jobOptions = { priority: 4, timeout: 3000, attempts: 3};
+    const jobOptions = { priority: 4, timeout: 3000, attempts: 3 };
 
     queue.addWorker(jobName, async () => {
-
       // Make queue take some time to process.
-      await new Promise( resolve => {
+      await new Promise((resolve) => {
         setTimeout(resolve, 1000);
 
         jest.advanceTimersByTime(1000);
@@ -895,7 +1125,7 @@ describe('Models/Queue', function() {
     const queue = await QueueFactory();
     const jobName = 'job-name';
     const payload = { data: 'example-data' };
-    const jobOptions = { priority: 4, timeout: 3000, attempts: 3};
+    const jobOptions = { priority: 4, timeout: 3000, attempts: 3 };
 
     queue.addWorker(jobName, () => {});
 
@@ -917,19 +1147,34 @@ describe('Models/Queue', function() {
     const jobName = 'job-name';
 
     queue.addWorker(jobName, () => {}, {
-      concurrency: 3
+      concurrency: 3,
     });
 
     // Test that jobs with no timeout set will not be returned by getConcurrentJobs() if queueLifespanRemaining is passed.
-    queue.createJob(jobName, {}, {
-      timeout: 0
-    }, false);
-    queue.createJob(jobName, {}, {
-      timeout: 0
-    }, false);
-    queue.createJob(jobName, {}, {
-      timeout: 0
-    }, false);
+    queue.createJob(
+      jobName,
+      {},
+      {
+        timeout: 0,
+      },
+      false,
+    );
+    queue.createJob(
+      jobName,
+      {},
+      {
+        timeout: 0,
+      },
+      false,
+    );
+    queue.createJob(
+      jobName,
+      {},
+      {
+        timeout: 0,
+      },
+      false,
+    );
 
     const jobs = await queue.getConcurrentJobs(2000);
 
@@ -940,15 +1185,30 @@ describe('Models/Queue', function() {
     queue.flushQueue();
 
     // Test that jobs with timeout not at least 500ms less than queueLifespanRemaining are not grabbed.
-    queue.createJob(jobName, {}, {
-      timeout: 500
-    }, false);
-    queue.createJob(jobName, {}, {
-      timeout: 500
-    }, false);
-    queue.createJob(jobName, {}, {
-      timeout: 500
-    }, false);
+    queue.createJob(
+      jobName,
+      {},
+      {
+        timeout: 500,
+      },
+      false,
+    );
+    queue.createJob(
+      jobName,
+      {},
+      {
+        timeout: 500,
+      },
+      false,
+    );
+    queue.createJob(
+      jobName,
+      {},
+      {
+        timeout: 500,
+      },
+      false,
+    );
 
     const notEnoughBufferJobs = await queue.getConcurrentJobs(600);
 
@@ -959,15 +1219,30 @@ describe('Models/Queue', function() {
     queue.flushQueue();
 
     // Lower bound edge case test
-    queue.createJob(jobName, {}, {
-      timeout: 0
-    }, false);
-    queue.createJob(jobName, {}, {
-      timeout: 1
-    }, false);
-    queue.createJob(jobName, {}, {
-      timeout: 1
-    }, false);
+    queue.createJob(
+      jobName,
+      {},
+      {
+        timeout: 0,
+      },
+      false,
+    );
+    queue.createJob(
+      jobName,
+      {},
+      {
+        timeout: 1,
+      },
+      false,
+    );
+    queue.createJob(
+      jobName,
+      {},
+      {
+        timeout: 1,
+      },
+      false,
+    );
 
     // startQueue is false so queue should not have started.
     queue.status.should.equal('inactive');
@@ -981,18 +1256,38 @@ describe('Models/Queue', function() {
     queue.flushQueue();
 
     // Test concurrency is working as expected with lifespans.
-    queue.createJob(jobName, {}, {
-      timeout: 800
-    }, false);
-    queue.createJob(jobName, {}, {
-      timeout: 1000
-    }, false);
-    queue.createJob(jobName, {}, {
-      timeout: 1000
-    }, false);
-    queue.createJob(jobName, {}, {
-      timeout: 1000
-    }, false);
+    queue.createJob(
+      jobName,
+      {},
+      {
+        timeout: 800,
+      },
+      false,
+    );
+    queue.createJob(
+      jobName,
+      {},
+      {
+        timeout: 1000,
+      },
+      false,
+    );
+    queue.createJob(
+      jobName,
+      {},
+      {
+        timeout: 1000,
+      },
+      false,
+    );
+    queue.createJob(
+      jobName,
+      {},
+      {
+        timeout: 1000,
+      },
+      false,
+    );
 
     // startQueue is false so queue should not have started.
     queue.status.should.equal('inactive');
@@ -1010,10 +1305,10 @@ describe('Models/Queue', function() {
   it('#getConcurrentJobs() If worker concurrency is set to 3, getConcurrentJobs() should get up to 3 of same type of job as next job on top of queue.', async () => {
     const queue = await QueueFactory();
     const jobName = 'job-name';
-    const jobOptions = { priority: 4, timeout: 3000, attempts: 3};
+    const jobOptions = { priority: 4, timeout: 3000, attempts: 3 };
 
     queue.addWorker(jobName, () => {}, {
-      concurrency: 3
+      concurrency: 3,
     });
     queue.addWorker('a-different-job', () => {});
 
@@ -1040,10 +1335,10 @@ describe('Models/Queue', function() {
   it('#getConcurrentJobs() If worker concurrency is set to 10, but only 4 jobs of next job type exist, getConcurrentJobs() should only return 4 jobs.', async () => {
     const queue = await QueueFactory();
     const jobName = 'job-name';
-    const jobOptions = { priority: 4, timeout: 3000, attempts: 3};
+    const jobOptions = { priority: 4, timeout: 3000, attempts: 3 };
 
     queue.addWorker(jobName, () => {}, {
-      concurrency: 10
+      concurrency: 10,
     });
     queue.addWorker('a-different-job', () => {});
 
@@ -1071,13 +1366,13 @@ describe('Models/Queue', function() {
   it('#getConcurrentJobs() Ensure that priority is respected.', async () => {
     const queue = await QueueFactory();
     const jobName = 'job-name';
-    const jobOptions = { priority: 0, timeout: 3000, attempts: 3};
+    const jobOptions = { priority: 0, timeout: 3000, attempts: 3 };
 
     queue.addWorker(jobName, () => {}, {
-      concurrency: 3
+      concurrency: 3,
     });
     queue.addWorker('a-different-job', () => {}, {
-      concurrency: 2
+      concurrency: 2,
     });
 
     // Create a couple jobs
@@ -1107,13 +1402,13 @@ describe('Models/Queue', function() {
   it('#getConcurrentJobs() consecutive calls to getConcurrentJobs() gets new non-active jobs (and marks them active).', async () => {
     const queue = await QueueFactory();
     const jobName = 'job-name';
-    const jobOptions = { priority: 0, timeout: 3000, attempts: 3};
+    const jobOptions = { priority: 0, timeout: 3000, attempts: 3 };
 
     queue.addWorker(jobName, () => {}, {
-      concurrency: 3
+      concurrency: 3,
     });
     queue.addWorker('a-different-job', () => {}, {
-      concurrency: 2
+      concurrency: 2,
     });
 
     // Create a couple jobs
@@ -1129,7 +1424,7 @@ describe('Models/Queue', function() {
     const jobs = await queue.getJobs(true);
     jobs.length.should.equal(4);
 
-    const activeJobs = jobs.filter( job => job.active);
+    const activeJobs = jobs.filter((job) => job.active);
     activeJobs.length.should.equal(2);
     JSON.parse(concurrentJobs[0].payload).should.deepEqual({ dummy: '2 data' });
     JSON.parse(concurrentJobs[1].payload).should.deepEqual({ dummy: '1 data' });
@@ -1138,18 +1433,22 @@ describe('Models/Queue', function() {
   it('#processJob() executes job worker then deletes job on success', async () => {
     const queue = await QueueFactory();
     const jobName = 'job-name';
-    const jobOptions = { priority: 0, timeout: 3000, attempts: 3};
+    const jobOptions = { priority: 0, timeout: 3000, attempts: 3 };
 
     let counter = 0; // Incrementing this will be our job "work"
 
     queue.addWorker(jobName, () => {}, {
-      concurrency: 3
+      concurrency: 3,
     });
-    queue.addWorker('a-different-job', () => {
-      counter++;
-    }, {
-      concurrency: 1
-    });
+    queue.addWorker(
+      'a-different-job',
+      () => {
+        counter++;
+      },
+      {
+        concurrency: 1,
+      },
+    );
 
     // Create a couple jobs
     queue.createJob(jobName, { random: 'this is 1st random data' }, jobOptions, false);
@@ -1189,27 +1488,36 @@ describe('Models/Queue', function() {
     const queue = await QueueFactory();
     queue.flushQueue();
     const jobName = 'job-name';
-    const jobOptions = { priority: 0, timeout: 3000, attempts: 3};
+    const jobOptions = { priority: 0, timeout: 3000, attempts: 3 };
 
     let counter = 0; // Incrementing this will be our job "work"
 
     queue.addWorker(jobName, () => {}, {
-      concurrency: 3
+      concurrency: 3,
     });
-    queue.addWorker('a-different-job', (id, payload) => {
-      if (payload.dummy && payload.dummy === '2 data') {
-        throw new Error('Fake job failure!');
-      }
+    queue.addWorker(
+      'a-different-job',
+      (id, payload) => {
+        if (payload.dummy && payload.dummy === '2 data') {
+          throw new Error('Fake job failure!');
+        }
 
-      counter++;
-    }, {
-      concurrency: 2
-    });
+        counter++;
+      },
+      {
+        concurrency: 2,
+      },
+    );
 
     // Create a couple jobs
     queue.createJob(jobName, { random: 'this is 1st random data' }, jobOptions, false);
     queue.createJob('a-different-job', { dummy: '1 data' }, { priority: 3 }, false);
-    queue.createJob(jobName, { random: 'this is 2nd random data' }, { priority: 1, timeout: 3000, attempts: 3}, false);
+    queue.createJob(
+      jobName,
+      { random: 'this is 2nd random data' },
+      { priority: 1, timeout: 3000, attempts: 3 },
+      false,
+    );
     queue.createJob('a-different-job', { dummy: '2 data' }, { priority: 5, attempts: 3 }, false);
     queue.createJob('a-different-job', { dummy: '3 data' }, { priority: 3 }, false);
     queue.createJob(jobName, { random: 'this is 3rd random data' }, jobOptions, false);
@@ -1232,7 +1540,7 @@ describe('Models/Queue', function() {
     jobs.length.should.equal(6);
     let failedJob = jobs.find((job) => {
       const payload = JSON.parse(job.payload);
-      return (payload.dummy && payload.dummy === '2 data');
+      return payload.dummy && payload.dummy === '2 data';
     });
     let failedJobData = JSON.parse(failedJob.data);
     failedJobData.failedAttempts.should.equal(1);
@@ -1244,7 +1552,10 @@ describe('Models/Queue', function() {
     JSON.parse(secondConcurrentJobs[1].payload).should.deepEqual({ dummy: '3 data' });
 
     // Process the jobs
-    await Promise.all([queue.processJob(secondConcurrentJobs[0]), queue.processJob(secondConcurrentJobs[1])]);
+    await Promise.all([
+      queue.processJob(secondConcurrentJobs[0]),
+      queue.processJob(secondConcurrentJobs[1]),
+    ]);
 
     // Ensure more job work was performed by ONE job (first should have failed).
     counter.should.equal(2);
@@ -1254,7 +1565,7 @@ describe('Models/Queue', function() {
     secondJobs.length.should.equal(5);
     failedJob = secondJobs.find((job) => {
       const payload = JSON.parse(job.payload);
-      return (payload.dummy && payload.dummy === '2 data');
+      return payload.dummy && payload.dummy === '2 data';
     });
     failedJobData = JSON.parse(failedJob.data);
     failedJobData.failedAttempts.should.equal(2);
@@ -1275,7 +1586,7 @@ describe('Models/Queue', function() {
     thirdJobs.length.should.equal(5); // Failed job still exists, it is just marked as failure.
     failedJob = thirdJobs.find((job) => {
       const payload = JSON.parse(job.payload);
-      return (payload.dummy && payload.dummy === '2 data');
+      return payload.dummy && payload.dummy === '2 data';
     });
     failedJobData = JSON.parse(failedJob.data);
     failedJobData.failedAttempts.should.equal(3);
@@ -1292,14 +1603,18 @@ describe('Models/Queue', function() {
   it('#processJob() logs errors on job failure', async () => {
     const queue = await QueueFactory();
     const jobName = 'job-name';
-    const jobOptions = { priority: 0, timeout: 5000, attempts: 3};
+    const jobOptions = { priority: 0, timeout: 5000, attempts: 3 };
 
     let counter = 0; // Incrementing this will be our job "work"
 
-    queue.addWorker(jobName, () => {
-      counter++;
-      throw new Error('Example Error number: ' + counter);
-    }, {});
+    queue.addWorker(
+      jobName,
+      () => {
+        counter++;
+        throw new Error('Example Error number: ' + counter);
+      },
+      {},
+    );
 
     queue.createJob(jobName, {}, jobOptions, false);
 
@@ -1307,29 +1622,35 @@ describe('Models/Queue', function() {
     await queue.processJob(jobs[0]);
     const logCheckOneJob = await queue.getJobs(true);
 
-    logCheckOneJob[0].data.should.equal(JSON.stringify({
-      attempts: 3,
-      failedAttempts: 1,
-      errors: ['Example Error number: 1']
-    }));
+    logCheckOneJob[0].data.should.equal(
+      JSON.stringify({
+        attempts: 3,
+        failedAttempts: 1,
+        errors: ['Example Error number: 1'],
+      }),
+    );
 
     await queue.processJob(jobs[0]);
     const logCheckTwoJob = await queue.getJobs(true);
 
-    logCheckTwoJob[0].data.should.equal(JSON.stringify({
-      attempts: 3,
-      failedAttempts: 2,
-      errors: ['Example Error number: 1', 'Example Error number: 2']
-    }));
+    logCheckTwoJob[0].data.should.equal(
+      JSON.stringify({
+        attempts: 3,
+        failedAttempts: 2,
+        errors: ['Example Error number: 1', 'Example Error number: 2'],
+      }),
+    );
 
     await queue.processJob(jobs[0]);
     const logCheckThreeJob = await queue.getJobs(true);
 
-    logCheckThreeJob[0].data.should.equal(JSON.stringify({
-      attempts: 3,
-      failedAttempts: 3,
-      errors: ['Example Error number: 1', 'Example Error number: 2', 'Example Error number: 3']
-    }));
+    logCheckThreeJob[0].data.should.equal(
+      JSON.stringify({
+        attempts: 3,
+        failedAttempts: 3,
+        errors: ['Example Error number: 1', 'Example Error number: 2', 'Example Error number: 3'],
+      }),
+    );
 
     const noAvailableJobCheck = await queue.getConcurrentJobs();
     noAvailableJobCheck.length.should.equal(0);
@@ -1339,7 +1660,7 @@ describe('Models/Queue', function() {
     jest.useFakeTimers();
     const queue = await QueueFactory();
     const jobName = 'job-name';
-    const jobOptions = { priority: 0, timeout: 500, attempts: 1};
+    const jobOptions = { priority: 0, timeout: 500, attempts: 1 };
 
     queue.addWorker(jobName, async () => {
       await new Promise((resolve) => {
@@ -1358,11 +1679,13 @@ describe('Models/Queue', function() {
     await queue.processJob(jobs[0]);
     const logCheckOneJob = await queue.getJobs(true);
 
-    logCheckOneJob[0].data.should.equal(JSON.stringify({
-      attempts: 1,
-      failedAttempts: 1,
-      errors: ['TIMEOUT: Job id: '+ jobId +' timed out in 500ms.']
-    }));
+    logCheckOneJob[0].data.should.equal(
+      JSON.stringify({
+        attempts: 1,
+        failedAttempts: 1,
+        errors: ['TIMEOUT: Job id: ' + jobId + ' timed out in 500ms.'],
+      }),
+    );
 
     const noAvailableJobCheck = await queue.getConcurrentJobs();
     noAvailableJobCheck.length.should.equal(0);
@@ -1371,13 +1694,13 @@ describe('Models/Queue', function() {
   it('#flushQueue(name) should delete all jobs in the queue of type "name".', async () => {
     const queue = await QueueFactory();
     const jobName = 'job-name';
-    const jobOptions = { priority: 0, timeout: 3000, attempts: 3};
+    const jobOptions = { priority: 0, timeout: 3000, attempts: 3 };
 
     queue.addWorker(jobName, () => {}, {
-      concurrency: 3
+      concurrency: 3,
     });
     queue.addWorker('a-different-job', () => {}, {
-      concurrency: 1
+      concurrency: 1,
     });
 
     // Create a couple jobs
@@ -1412,13 +1735,13 @@ describe('Models/Queue', function() {
   it('#flushQueue() should delete all jobs in the queue.', async () => {
     const queue = await QueueFactory();
     const jobName = 'job-name';
-    const jobOptions = { priority: 0, timeout: 3000, attempts: 3};
+    const jobOptions = { priority: 0, timeout: 3000, attempts: 3 };
 
     queue.addWorker(jobName, () => {}, {
-      concurrency: 3
+      concurrency: 3,
     });
     queue.addWorker('a-different-job', () => {}, {
-      concurrency: 1
+      concurrency: 1,
     });
 
     // Create a couple jobs
@@ -1454,26 +1777,30 @@ describe('Models/Queue', function() {
     let jobProcessed = false;
     let testFailed = false;
 
-    queue.addWorker(jobName, async () => {
-      // Timeout needed because onStart runs async so we need to ensure this function gets
-      // executed last.
-      await new Promise((resolve) => {
-        setTimeout(() => {
-          jobProcessed = true;
-          resolve();
-        }, 0);
+    queue.addWorker(
+      jobName,
+      async () => {
+        // Timeout needed because onStart runs async so we need to ensure this function gets
+        // executed last.
+        await new Promise((resolve) => {
+          setTimeout(() => {
+            jobProcessed = true;
+            resolve();
+          }, 0);
 
-        jest.advanceTimersByTime(0);
-      });
-    }, {
-      onStart: () => {
-        // If onStart runs after job has processed, fail test.
-        if (jobProcessed) {
-          testFailed = true;
-          throw new Error('ERROR: onStart fired after job began processing.');
-        }
-      }
-    });
+          jest.advanceTimersByTime(0);
+        });
+      },
+      {
+        onStart: () => {
+          // If onStart runs after job has processed, fail test.
+          if (jobProcessed) {
+            testFailed = true;
+            throw new Error('ERROR: onStart fired after job began processing.');
+          }
+        },
+      },
+    );
 
     // Create a job
     queue.createJob(jobName, { random: 'this is 1st random data' }, {}, false);
@@ -1496,38 +1823,40 @@ describe('Models/Queue', function() {
     let onSuccessFired = false;
     let onCompleteFired = false;
 
-    queue.addWorker(jobName, async () => {
+    queue.addWorker(
+      jobName,
+      async () => {
+        // Simulate work
+        await new Promise((resolve) => {
+          setTimeout(() => {
+            jobProcessed = true;
+            resolve();
+          }, 300);
 
-      // Simulate work
-      await new Promise((resolve) => {
-        setTimeout(() => {
-          jobProcessed = true;
-          resolve();
-        }, 300);
-
-        jest.advanceTimersByTime(300);
-      });
-
-    }, {
-      onSuccess: () => {
-        onSuccessFired = true;
-
-        // If onSuccess runs before job has processed, fail test.
-        if (!jobProcessed) {
-          testFailed = true;
-          throw new Error('ERROR: onSuccess fired before job began processing.');
-        }
+          jest.advanceTimersByTime(300);
+        });
       },
-      onComplete: () => {
-        onCompleteFired = true;
+      {
+        onSuccess: () => {
+          onSuccessFired = true;
 
-        // If onComplete runs before job has processed, fail test.
-        if (!jobProcessed) {
-          testFailed = true;
-          throw new Error('ERROR: onComplete fired before job began processing.');
-        }
-      }
-    });
+          // If onSuccess runs before job has processed, fail test.
+          if (!jobProcessed) {
+            testFailed = true;
+            throw new Error('ERROR: onSuccess fired before job began processing.');
+          }
+        },
+        onComplete: () => {
+          onCompleteFired = true;
+
+          // If onComplete runs before job has processed, fail test.
+          if (!jobProcessed) {
+            testFailed = true;
+            throw new Error('ERROR: onComplete fired before job began processing.');
+          }
+        },
+      },
+    );
 
     // Create a job
     queue.createJob(jobName, { random: 'this is 1st random data' }, {}, false);
@@ -1552,33 +1881,36 @@ describe('Models/Queue', function() {
     let jobProcessStarted = false;
     let testFailed = false;
 
-    queue.addWorker(jobName, async () => {
-      // Simulate work
-      await new Promise((resolve, reject) => {
-        setTimeout(() => {
-          jobProcessStarted = true;
-          reject(new Error('Job failed.'));
-        }, 300);
+    queue.addWorker(
+      jobName,
+      async () => {
+        // Simulate work
+        await new Promise((resolve, reject) => {
+          setTimeout(() => {
+            jobProcessStarted = true;
+            reject(new Error('Job failed.'));
+          }, 300);
 
-        jest.advanceTimersByTime(300);
-      });
-
-    }, {
-      onFailure: () => {
-        // If onFailure runs before job has processed, fail test.
-        if (!jobProcessStarted) {
-          testFailed = true;
-          throw new Error('ERROR: onFailure fired before job began processing.');
-        }
+          jest.advanceTimersByTime(300);
+        });
       },
-      onFailed: () => {
-        // If onFailed runs before job has processed, fail test.
-        if (!jobProcessStarted) {
-          testFailed = true;
-          throw new Error('ERROR: onFailed fired before job began processing.');
-        }
-      }
-    });
+      {
+        onFailure: () => {
+          // If onFailure runs before job has processed, fail test.
+          if (!jobProcessStarted) {
+            testFailed = true;
+            throw new Error('ERROR: onFailure fired before job began processing.');
+          }
+        },
+        onFailed: () => {
+          // If onFailed runs before job has processed, fail test.
+          if (!jobProcessStarted) {
+            testFailed = true;
+            throw new Error('ERROR: onFailed fired before job began processing.');
+          }
+        },
+      },
+    );
 
     // Create a job
     queue.createJob(jobName, { random: 'this is 1st random data' }, {}, false);
@@ -1599,31 +1931,40 @@ describe('Models/Queue', function() {
     let onFailureFiredCounter = 0;
     let onFailedFiredCounter = 0;
 
-    queue.addWorker(jobName, async () => {
-      // Simulate work
-      await new Promise((resolve, reject) => {
-        setTimeout(() => {
-          jobAttemptCounter++;
-          reject(new Error('Job failed.'));
-        }, 0);
+    queue.addWorker(
+      jobName,
+      async () => {
+        // Simulate work
+        await new Promise((resolve, reject) => {
+          setTimeout(() => {
+            jobAttemptCounter++;
+            reject(new Error('Job failed.'));
+          }, 0);
 
-        jest.advanceTimersByTime(0);
-      });
-    }, {
-      onFailure: () => {
-        onFailureFiredCounter++;
+          jest.advanceTimersByTime(0);
+        });
       },
-      onFailed: () => {
-        onFailedFiredCounter++;
-      }
-    });
+      {
+        onFailure: () => {
+          onFailureFiredCounter++;
+        },
+        onFailed: () => {
+          onFailedFiredCounter++;
+        },
+      },
+    );
 
     const attempts = 3;
 
     // Create a job
-    queue.createJob(jobName, { random: 'this is 1st random data' }, {
-      attempts
-    }, false);
+    queue.createJob(
+      jobName,
+      { random: 'this is 1st random data' },
+      {
+        attempts,
+      },
+      false,
+    );
 
     jobAttemptCounter.should.equal(0);
     await queue.start();
@@ -1643,45 +1984,54 @@ describe('Models/Queue', function() {
     let onCompleteFiredCounter = 0;
     const attempts = 3;
 
-    queue.addWorker(jobName, async () => {
-      jobAttemptCounter++;
+    queue.addWorker(
+      jobName,
+      async () => {
+        jobAttemptCounter++;
 
-      // Keep failing attempts until last attempt then success.
-      if (jobAttemptCounter < attempts) {
-        // Simulate work that fails
-        await new Promise((resolve, reject) => {
-          setTimeout(() => {
-            reject(new Error('Job failed.'));
-          }, 0);
+        // Keep failing attempts until last attempt then success.
+        if (jobAttemptCounter < attempts) {
+          // Simulate work that fails
+          await new Promise((resolve, reject) => {
+            setTimeout(() => {
+              reject(new Error('Job failed.'));
+            }, 0);
 
-          jest.advanceTimersByTime(0);
-        });
-      } else {
-        // Simulate work that succeeds
-        await new Promise((resolve) => {
-          setTimeout(() => {
-            resolve();
-          }, 0);
+            jest.advanceTimersByTime(0);
+          });
+        } else {
+          // Simulate work that succeeds
+          await new Promise((resolve) => {
+            setTimeout(() => {
+              resolve();
+            }, 0);
 
-          jest.advanceTimersByTime(0);
-        });
-      }
-    }, {
-      onFailure: () => {
-        onFailureFiredCounter++;
+            jest.advanceTimersByTime(0);
+          });
+        }
       },
-      onFailed: () => {
-        onFailedFiredCounter++;
+      {
+        onFailure: () => {
+          onFailureFiredCounter++;
+        },
+        onFailed: () => {
+          onFailedFiredCounter++;
+        },
+        onComplete: () => {
+          onCompleteFiredCounter++;
+        },
       },
-      onComplete: () => {
-        onCompleteFiredCounter++;
-      }
-    });
+    );
 
     // Create a job
-    queue.createJob(jobName, { random: 'this is 1st random data succes' }, {
-      attempts
-    }, false);
+    queue.createJob(
+      jobName,
+      { random: 'this is 1st random data succes' },
+      {
+        attempts,
+      },
+      false,
+    );
 
     jobAttemptCounter.should.equal(0);
     await queue.start();
@@ -1702,33 +2052,42 @@ describe('Models/Queue', function() {
     let onCompleteFiredCounter = 0;
     const attempts = 3;
 
-    queue.addWorker(jobName, async () => {
-      jobAttemptCounter++;
+    queue.addWorker(
+      jobName,
+      async () => {
+        jobAttemptCounter++;
 
-      // Simulate work that fails
-      await new Promise((resolve, reject) => {
-        setTimeout(() => {
-          reject(new Error('Job failed.'));
-        }, 0);
+        // Simulate work that fails
+        await new Promise((resolve, reject) => {
+          setTimeout(() => {
+            reject(new Error('Job failed.'));
+          }, 0);
 
-        jest.advanceTimersByTime(0);
-      });
-    }, {
-      onFailure: () => {
-        onFailureFiredCounter++;
+          jest.advanceTimersByTime(0);
+        });
       },
-      onFailed: () => {
-        onFailedFiredCounter++;
+      {
+        onFailure: () => {
+          onFailureFiredCounter++;
+        },
+        onFailed: () => {
+          onFailedFiredCounter++;
+        },
+        onComplete: () => {
+          onCompleteFiredCounter++;
+        },
       },
-      onComplete: () => {
-        onCompleteFiredCounter++;
-      }
-    });
+    );
 
     // Create a job
-    queue.createJob(jobName, { random: 'this is 1st random data' }, {
-      attempts
-    }, false);
+    queue.createJob(
+      jobName,
+      { random: 'this is 1st random data' },
+      {
+        attempts,
+      },
+      false,
+    );
 
     jobAttemptCounter.should.equal(0);
     await queue.start();
@@ -1746,46 +2105,48 @@ describe('Models/Queue', function() {
     let workTracker = [];
     let tracker = [];
 
-    queue.addWorker(jobName, async (id, payload) => {
-
-      // Simulate work
-      await new Promise((resolve) => {
-        workTracker.push(payload.random);
-        tracker.push('job processed');
-        setTimeout(resolve, 0);
-
-        jest.advanceTimersByTime(0);
-      });
-    }, {
-
-      onStart: async () => {
-        // wait a bit
+    queue.addWorker(
+      jobName,
+      async (id, payload) => {
+        // Simulate work
         await new Promise((resolve) => {
-          setTimeout(() => {
-            tracker.push('onStart completed.');
-            resolve();
-          }, 1000);
+          workTracker.push(payload.random);
+          tracker.push('job processed');
+          setTimeout(resolve, 0);
+
+          jest.advanceTimersByTime(0);
         });
       },
-      onSuccess: async () => {
-        // wait a bit
-        await new Promise((resolve) => {
-          setTimeout(() => {
-            tracker.push('onSuccess completed.');
-            resolve();
-          }, 1000);
-        });
+      {
+        onStart: async () => {
+          // wait a bit
+          await new Promise((resolve) => {
+            setTimeout(() => {
+              tracker.push('onStart completed.');
+              resolve();
+            }, 1000);
+          });
+        },
+        onSuccess: async () => {
+          // wait a bit
+          await new Promise((resolve) => {
+            setTimeout(() => {
+              tracker.push('onSuccess completed.');
+              resolve();
+            }, 1000);
+          });
+        },
+        onComplete: async () => {
+          // wait a bit
+          await new Promise((resolve) => {
+            setTimeout(() => {
+              tracker.push('onComplete completed.');
+              resolve();
+            }, 1000);
+          });
+        },
       },
-      onComplete: async () => {
-        // wait a bit
-        await new Promise((resolve) => {
-          setTimeout(() => {
-            tracker.push('onComplete completed.');
-            resolve();
-          }, 1000);
-        });
-      }
-    });
+    );
 
     // Create a job
     queue.createJob(jobName, { random: 'this is 1st random data' }, {}, false);
@@ -1802,7 +2163,7 @@ describe('Models/Queue', function() {
       'this is 2nd random data',
       'this is 4th random data',
       'this is 3rd random data',
-      'this is 5th random data'
+      'this is 5th random data',
     ]);
 
     // Since lifecycle callbacks take a second to process,
@@ -1814,7 +2175,7 @@ describe('Models/Queue', function() {
       'job processed',
       'job processed',
       'job processed',
-      'job processed'
+      'job processed',
     ]);
   });
 
@@ -1826,37 +2187,41 @@ describe('Models/Queue', function() {
     let workTracker = [];
     let tracker = [];
 
-    queue.addWorker(jobName, async (id, payload) => {
-      // Simulate failure
-      await new Promise((resolve, reject) => {
-        workTracker.push(payload.random);
-        setTimeout(() => {
-          tracker.push('job attempted');
-          reject(new Error('job failed'));
-        }, 0);
-
-        jest.advanceTimersByTime(0);
-      });
-    }, {
-      onFailure: async () => {
-        // wait a bit
-        await new Promise((resolve) => {
+    queue.addWorker(
+      jobName,
+      async (id, payload) => {
+        // Simulate failure
+        await new Promise((resolve, reject) => {
+          workTracker.push(payload.random);
           setTimeout(() => {
-            tracker.push('onFailure completed.');
-            resolve();
-          }, 1000);
+            tracker.push('job attempted');
+            reject(new Error('job failed'));
+          }, 0);
+
+          jest.advanceTimersByTime(0);
         });
       },
-      onFailed: async () => {
-        // wait a bit
-        await new Promise((resolve) => {
-          setTimeout(() => {
-            tracker.push('onFailed completed.');
-            resolve();
-          }, 1000);
-        });
-      }
-    });
+      {
+        onFailure: async () => {
+          // wait a bit
+          await new Promise((resolve) => {
+            setTimeout(() => {
+              tracker.push('onFailure completed.');
+              resolve();
+            }, 1000);
+          });
+        },
+        onFailed: async () => {
+          // wait a bit
+          await new Promise((resolve) => {
+            setTimeout(() => {
+              tracker.push('onFailed completed.');
+              resolve();
+            }, 1000);
+          });
+        },
+      },
+    );
 
     // Create a job
     queue.createJob(jobName, { random: 'this is 1st random data' }, {}, false);
@@ -1873,7 +2238,7 @@ describe('Models/Queue', function() {
       'this is 2nd random data',
       'this is 4th random data',
       'this is 3rd random data',
-      'this is 5th random data'
+      'this is 5th random data',
     ]);
 
     // Since lifecycle callbacks take a second to process,
@@ -1885,7 +2250,7 @@ describe('Models/Queue', function() {
       'job attempted',
       'job attempted',
       'job attempted',
-      'job attempted'
+      'job attempted',
     ]);
   });
 
@@ -1905,9 +2270,14 @@ describe('Models/Queue', function() {
     queue.addWorker(jobName, async () => {});
 
     // Create a job
-    queue.createJob(jobName, { random: 'this is 1st random data' }, {
-      timeout: 0
-    }, false);
+    queue.createJob(
+      jobName,
+      { random: 'this is 1st random data' },
+      {
+        timeout: 0,
+      },
+      false,
+    );
 
     // Check that the created job has a timeout value of 0 instead of 25000.
     const jobs = await queue.getJobs(true);

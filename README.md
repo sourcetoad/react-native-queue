@@ -1,6 +1,7 @@
 <img src="/docs/logo.png" alt="React Native Queue"/>
 
 # React Native Queue
+
 _Forked from [billmalarky/react-native-queue](https://github.com/billmalarky/react-native-queue) as appears abandoned in 2018. Keeping up to date until we no longer use it._
 
 #### Simple. Powerful. Persistent.
@@ -12,36 +13,36 @@ A React Native at-least-once priority job queue / task queue backed by persisten
 
 ## Table of Contents
 
-* [Features](#features)
-* [React Native Compatibility](#react-native-compatibility)
-* [Example Use Cases](#example-use-cases)
-* [Installation](#installation)
-* [Basic Usage](#basic-usage)
-* [Options and Job Lifecycle Callbacks](#options-and-job-lifecycle-callbacks)
-* [Testing with Jest](#testing-with-jest)
-* [Caveats](#caveats)
-* [Advanced Usage Examples](#advanced-usage-examples)
-  * [Advanced Job Full Example](#advanced-job-full-example)
-  * [OS Background Task Full Example](#os-background-task-full-example)
+- [Features](#features)
+- [React Native Compatibility](#react-native-compatibility)
+- [Example Use Cases](#example-use-cases)
+- [Installation](#installation)
+- [Basic Usage](#basic-usage)
+- [Options and Job Lifecycle Callbacks](#options-and-job-lifecycle-callbacks)
+- [Testing with Jest](#testing-with-jest)
+- [Caveats](#caveats)
+- [Advanced Usage Examples](#advanced-usage-examples)
+  - [Advanced Job Full Example](#advanced-job-full-example)
+  - [OS Background Task Full Example](#os-background-task-full-example)
 
 ## Features
 
-* **Simple API:** Set up job workers and begin creating your jobs in minutes with just two basic API calls
-  * queue.addWorker(name, workerFunction, options = {})  
-  * queue.createJob(name, payload = {}, options = {}, startQueue = true) 
-* **Powerful options:** Easily modify default functionality. Set job timeouts, number of retry attempts, priority, job lifecycle callbacks, and worker concurrency with an options object. Start queue processing with a lifespan to easily meet OS background task time limits.
-* **Persistent Jobs:** Jobs are persisted with Realm. Because jobs persist, you can easily continue to process jobs across app restarts or in OS background tasks until completed or failed (or app is uninstalled).
-* **Powerful Integrations:** React Native Queue was designed to play well with others. The queue quickly integrates with a variety of OS background task and Worker packages so  processing your jobs in a background service or dedicated thread have never been easier.
+- **Simple API:** Set up job workers and begin creating your jobs in minutes with just two basic API calls
+  - queue.addWorker(name, workerFunction, options = {})
+  - queue.createJob(name, payload = {}, options = {}, startQueue = true)
+- **Powerful options:** Easily modify default functionality. Set job timeouts, number of retry attempts, priority, job lifecycle callbacks, and worker concurrency with an options object. Start queue processing with a lifespan to easily meet OS background task time limits.
+- **Persistent Jobs:** Jobs are persisted with Realm. Because jobs persist, you can easily continue to process jobs across app restarts or in OS background tasks until completed or failed (or app is uninstalled).
+- **Powerful Integrations:** React Native Queue was designed to play well with others. The queue quickly integrates with a variety of OS background task and Worker packages so processing your jobs in a background service or dedicated thread have never been easier.
 
 ## React Native Compatibility
 
 At the core this package leverages [Realm](https://github.com/realm/realm-js/blob/main/COMPATIBILITY.md) which maintains its own compatibility. This produces
-an interesting problem as we depend on a package which enforces React Native compatibility, but peer to react native. 
+an interesting problem as we depend on a package which enforces React Native compatibility, but peer to react native.
 
 This means it's very crucial to respect to select the proper version and respect the peering.
 
 | Queue Version | Realm Version | React Native | Hermes Support |
-|---------------|---------------|--------------|----------------|
+| ------------- | ------------- | ------------ | -------------- |
 | 3.0.0         | 20.1.0        | => 0.71.4    | Yes            |
 | 2.5.0         | 12.13.1       | => 0.71.4    | Yes            |
 | 2.4.0         | 12.6.1        | => 0.71.4    | Yes            |
@@ -57,17 +58,17 @@ This means it's very crucial to respect to select the proper version and respect
 
 Need advanced task functionality like dedicated worker threads or OS services? Easy:
 
-* **React Native Queue + React Native Background Task:** [Simple and Powerful OS services](#os-background-task-full-example) that fire when your app is closed.
-* **React Native Queue + React Native Workers:** Spinning up [dedicated worker threads](https://gist.github.com/billmalarky/1d1f72a267a1608606410602aa63cabf) for CPU intensive tasks has never been easier.
+- **React Native Queue + React Native Background Task:** [Simple and Powerful OS services](#os-background-task-full-example) that fire when your app is closed.
+- **React Native Queue + React Native Workers:** Spinning up [dedicated worker threads](https://gist.github.com/billmalarky/1d1f72a267a1608606410602aa63cabf) for CPU intensive tasks has never been easier.
 
 **Example Queue Tasks:**
 
-* Downloading content for offline access.
-* Media processing.
-* Cache Warming.
-* _Durable_ API calls to external services, such as publishing content to a variety of 3rd party distribution channel APIs.
-* Complex and time-consuming jobs that you want consistently processed regardless if app is open, closed, or repeatedly opened and closed.
-* Complex tasks with multiple linked dependant steps (job chaining).
+- Downloading content for offline access.
+- Media processing.
+- Cache Warming.
+- _Durable_ API calls to external services, such as publishing content to a variety of 3rd party distribution channel APIs.
+- Complex and time-consuming jobs that you want consistently processed regardless if app is open, closed, or repeatedly opened and closed.
+- Complex tasks with multiple linked dependant steps (job chaining).
 
 ## Installation
 
@@ -86,7 +87,7 @@ $ yarn add @sourcetoad/react-native-queue
 React Native Queue is a standard job/task queue built specifically for react native applications. If you have a long-running task, or a large number of tasks, consider turning that task into a job(s) and throwing it/them onto the queue to be processed in the background instead of blocking your UI until task(s) complete.
 
 Creating and processing jobs consists of:
- 
+
 1. Importing and initializing React Native Queue
 2. Registering worker functions (the functions that execute your jobs).
 3. Creating jobs.
@@ -95,7 +96,7 @@ Creating and processing jobs consists of:
 ```js
 import queueFactory from '@sourcetoad/react-native-queue';
 
-// Of course this line needs to be in the context of an async function, 
+// Of course this line needs to be in the context of an async function,
 // otherwise use queueFactory.then((queue) => { console.log('add workers and jobs here'); });
 const queue = await queueFactory();
 
@@ -103,7 +104,7 @@ const queue = await queueFactory();
 queue.addWorker('example-job', async (id, payload) => {
   console.log('EXECUTING "example-job" with id: ' + id);
   console.log(payload, 'payload');
-  
+
   await new Promise((resolve) => {
     setTimeout(() => {
       console.log('"example-job" has completed!');
@@ -116,36 +117,46 @@ queue.addWorker('example-job', async (id, payload) => {
 
 // Example job passes a payload of data to 'example-job' worker.
 // Default settings are used (note the empty options object).
-// Because false is passed, the queue won't automatically start when this job is created, so usually queue.start() 
+// Because false is passed, the queue won't automatically start when this job is created, so usually queue.start()
 // would have to be manually called. However in the final createJob() below we don't pass false so it will start the queue.
 // NOTE: We pass false for example purposes. In most scenarios starting queue on createJob() is perfectly fine.
-queue.createJob('example-job', {
-  emailAddress: 'foo@bar.com',
-  randomData: {
-    random: 'object',
-    of: 'arbitrary data'
-  }
-}, {}, false);
+queue.createJob(
+  'example-job',
+  {
+    emailAddress: 'foo@bar.com',
+    randomData: {
+      random: 'object',
+      of: 'arbitrary data',
+    },
+  },
+  {},
+  false,
+);
 
 // Create another job with an example timeout option set.
 // false is passed so queue still hasn't started up.
-queue.createJob('example-job', {
-  emailAddress: 'example@gmail.com',
-  randomData: {
-    random: 'object',
-    of: 'arbitrary data'
-  }
-}, {
-  timeout: 1000 // This job will timeout in 1000 ms and be marked failed (since worker takes 5000 ms to complete).
-}, false);
+queue.createJob(
+  'example-job',
+  {
+    emailAddress: 'example@gmail.com',
+    randomData: {
+      random: 'object',
+      of: 'arbitrary data',
+    },
+  },
+  {
+    timeout: 1000, // This job will timeout in 1000 ms and be marked failed (since worker takes 5000 ms to complete).
+  },
+  false,
+);
 
 // This will automatically start the queue after adding the new job so we don't have to manually call queue.start().
 queue.createJob('example-job', {
   emailAddress: 'another@gmail.com',
   randomData: {
     random: 'object',
-    of: 'arbitrary data'
-  }
+    of: 'arbitrary data',
+  },
 });
 
 console.log('The above jobs are processing in the background of app now.');
@@ -160,45 +171,49 @@ queue.addWorker() accepts an options object in order to tweak standard functiona
 **IMPORTANT: Job Lifecycle callbacks are called asynchronously.** They do not block job processing or each other. Don't put logic in onStart that you expect to be completed before the actual job process begins executing. Don't put logic in onFailure you expect to be completed before onFailed is called. You can, of course, assume that the job process has completed (or failed) before onSuccess, onFailure, onFailed, or onComplete are asynchonrously called.
 
 ```js
-queue.addWorker('job-name-here', async (id, payload) => { console.log(id); }, {
-  
-  // Set max number of jobs for this worker to process concurrently.
-  // Defaults to 1.
-  concurrency: 5,
-  
-  // JOB LIFECYCLE CALLBACKS
-  
-  // onStart job callback handler is fired when a job begins processing.
-  //
-  // IMPORTANT: Job lifecycle callbacks are executed asynchronously and do not block job processing 
-  // (even if the callback returns a promise it will not be "awaited" on).
-  // As such, do not place any logic in onStart that your actual job worker function will depend on,
-  // this type of logic should of course go inside the job worker function itself.
-  onStart: async (id, payload) => {
-    console.log('Job "job-name-here" with id ' + id + ' has started processing.');
+queue.addWorker(
+  'job-name-here',
+  async (id, payload) => {
+    console.log(id);
   },
-  
-  // onSuccess job callback handler is fired after a job successfully completes processing.
-  onSuccess: async (id, payload) => {
-    console.log('Job "job-name-here" with id ' + id + ' was successful.');
-  },
-  
-  // onFailure job callback handler is fired after each time a job fails (onFailed also fires if job has reached max number of attempts).
-  onFailure: async (id, payload) => {
-    console.log('Job "job-name-here" with id ' + id + ' had an attempt end in failure.');
-  },
-  
-  // onFailed job callback handler is fired if job fails enough times to reach max number of attempts.
-  onFailed: async (id, payload) => {
-    console.log('Job "job-name-here" with id ' + id + ' has failed.');
-  },
-  
-  // onComplete job callback handler fires after job has completed processing successfully or failed entirely.
-  onComplete: async (id, payload) => {
-    console.log('Job "job-name-here" with id ' + id + ' has completed processing.');
-  }
-}); 
+  {
+    // Set max number of jobs for this worker to process concurrently.
+    // Defaults to 1.
+    concurrency: 5,
 
+    // JOB LIFECYCLE CALLBACKS
+
+    // onStart job callback handler is fired when a job begins processing.
+    //
+    // IMPORTANT: Job lifecycle callbacks are executed asynchronously and do not block job processing
+    // (even if the callback returns a promise it will not be "awaited" on).
+    // As such, do not place any logic in onStart that your actual job worker function will depend on,
+    // this type of logic should of course go inside the job worker function itself.
+    onStart: async (id, payload) => {
+      console.log('Job "job-name-here" with id ' + id + ' has started processing.');
+    },
+
+    // onSuccess job callback handler is fired after a job successfully completes processing.
+    onSuccess: async (id, payload) => {
+      console.log('Job "job-name-here" with id ' + id + ' was successful.');
+    },
+
+    // onFailure job callback handler is fired after each time a job fails (onFailed also fires if job has reached max number of attempts).
+    onFailure: async (id, payload) => {
+      console.log('Job "job-name-here" with id ' + id + ' had an attempt end in failure.');
+    },
+
+    // onFailed job callback handler is fired if job fails enough times to reach max number of attempts.
+    onFailed: async (id, payload) => {
+      console.log('Job "job-name-here" with id ' + id + ' has failed.');
+    },
+
+    // onComplete job callback handler fires after job has completed processing successfully or failed entirely.
+    onComplete: async (id, payload) => {
+      console.log('Job "job-name-here" with id ' + id + ' has completed processing.');
+    },
+  },
+);
 ```
 
 #### Job Options
@@ -206,30 +221,34 @@ queue.addWorker('job-name-here', async (id, payload) => { console.log(id); }, {
 queue.createJob() accepts an options object in order to tweak standard functionality.
 
 ```js
-queue.createJob('job-name-here', {foo: 'bar'}, {
-  // Higher priority jobs (10) get processed before lower priority jobs (-10).
-  // Any int will work, priority 1000 will be processed before priority 10, though this is probably overkill.
-  // Defaults to 0.
-  priority: 10, // High priority
-  
-  // Timeout in ms before job is considered failed.
-  // Use this setting to kill off hanging jobs that are clogging up
-  // your queue, or ensure your jobs finish in a timely manner if you want
-  // to execute jobs in OS background tasks.
-  //
-  // IMPORTANT: Jobs are required to have a timeout > 0 set in order to be processed 
-  // by a queue that has been started with a lifespan. As such, if you want to process
-  // jobs in an OS background task, you MUST give the jobs a timeout setting.
-  //
-  // Setting this option to 0 means never timeout.
-  //
-  // Defaults to 25000.
-  timeout: 30000, // Timeout in 30 seconds
-  
-  // Number of times to attempt a failing job before marking job as failed and moving on.
-  // Defaults to 1.
-  attempts: 4, // If this job fails to process 4 times in a row, it will be marked as failed.
-});
+queue.createJob(
+  'job-name-here',
+  { foo: 'bar' },
+  {
+    // Higher priority jobs (10) get processed before lower priority jobs (-10).
+    // Any int will work, priority 1000 will be processed before priority 10, though this is probably overkill.
+    // Defaults to 0.
+    priority: 10, // High priority
+
+    // Timeout in ms before job is considered failed.
+    // Use this setting to kill off hanging jobs that are clogging up
+    // your queue, or ensure your jobs finish in a timely manner if you want
+    // to execute jobs in OS background tasks.
+    //
+    // IMPORTANT: Jobs are required to have a timeout > 0 set in order to be processed
+    // by a queue that has been started with a lifespan. As such, if you want to process
+    // jobs in an OS background task, you MUST give the jobs a timeout setting.
+    //
+    // Setting this option to 0 means never timeout.
+    //
+    // Defaults to 25000.
+    timeout: 30000, // Timeout in 30 seconds
+
+    // Number of times to attempt a failing job before marking job as failed and moving on.
+    // Defaults to 1.
+    attempts: 4, // If this job fails to process 4 times in a row, it will be marked as failed.
+  },
+);
 ```
 
 ## Testing with Jest

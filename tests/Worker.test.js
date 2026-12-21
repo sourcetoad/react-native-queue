@@ -1,11 +1,10 @@
-// Define globals for eslint.
 /* global describe it, jest */
 
 // Load dependencies
 import should from 'should'; // eslint-disable-line no-unused-vars
 import Worker from '../Models/Worker';
 
-describe('Models/Worker', function() {
+describe('Models/Worker', function () {
   it('#addWorker() should validate input', async () => {
     const worker = new Worker();
 
@@ -13,14 +12,18 @@ describe('Models/Worker', function() {
       worker.addWorker(null, async () => {});
       throw new Error('worker.addWorker() should throw error if no jobname supplied.');
     } catch (error) {
-      error.should.deepEqual(new Error('Job name and associated worker function must be supplied.'));
+      error.should.deepEqual(
+        new Error('Job name and associated worker function must be supplied.'),
+      );
     }
 
     try {
       worker.addWorker('test-job-one', null);
       throw new Error('worker.addWorker() should throw error if no worker function supplied.');
     } catch (error) {
-      error.should.deepEqual(new Error('Job name and associated worker function must be supplied.'));
+      error.should.deepEqual(
+        new Error('Job name and associated worker function must be supplied.'),
+      );
     }
   });
 
@@ -31,7 +34,7 @@ describe('Models/Worker', function() {
 
     const workerOptions = {
       concurrency: 3,
-      onStart: async () => {}
+      onStart: async () => {},
     };
     worker.addWorker('test-job-two', async () => {}, workerOptions);
 
@@ -43,7 +46,7 @@ describe('Models/Worker', function() {
       onSuccess: null,
       onFailure: null,
       onFailed: null,
-      onComplete: null
+      onComplete: null,
     });
 
     // second worker is added with new concurrency option.
@@ -54,7 +57,7 @@ describe('Models/Worker', function() {
       onSuccess: null,
       onFailure: null,
       onFailed: null,
-      onComplete: null
+      onComplete: null,
     });
   });
 
@@ -64,11 +67,15 @@ describe('Models/Worker', function() {
     // Add workers.
     worker.addWorker('test-job-one', async () => {});
     const workerOptions = {
-      concurrency: 3
+      concurrency: 3,
     };
     worker.addWorker('test-job-two', async () => {}, workerOptions);
     worker.addWorker('test-job-three', async () => {});
-    Object.keys(Worker.workers).should.deepEqual(['test-job-one', 'test-job-two', 'test-job-three']);
+    Object.keys(Worker.workers).should.deepEqual([
+      'test-job-one',
+      'test-job-two',
+      'test-job-three',
+    ]);
     worker.removeWorker('test-job-two');
     Object.keys(Worker.workers).should.deepEqual(['test-job-one', 'test-job-three']);
   });
@@ -79,9 +86,13 @@ describe('Models/Worker', function() {
 
     try {
       worker.getConcurrency(jobName);
-      throw new Error('getConcurrency() should have thrown an error due to no worker assigned to that job name.');
+      throw new Error(
+        'getConcurrency() should have thrown an error due to no worker assigned to that job name.',
+      );
     } catch (error) {
-      error.should.deepEqual(new Error('Job ' + jobName + ' does not have a worker assigned to it.'));
+      error.should.deepEqual(
+        new Error('Job ' + jobName + ' does not have a worker assigned to it.'),
+      );
     }
   });
 
@@ -90,7 +101,7 @@ describe('Models/Worker', function() {
 
     // Add worker.
     const workerOptions = {
-      concurrency: 36
+      concurrency: 36,
     };
     worker.addWorker('test-job-one', async () => {}, workerOptions);
     worker.getConcurrency('test-job-one').should.equal(36);
@@ -101,10 +112,14 @@ describe('Models/Worker', function() {
     const jobName = 'this-worker-does-not-exist';
 
     try {
-      await worker.executeJob({ name : jobName });
-      throw new Error('execute job should have thrown an error due to no worker assigned to that job name.');
+      await worker.executeJob({ name: jobName });
+      throw new Error(
+        'execute job should have thrown an error due to no worker assigned to that job name.',
+      );
     } catch (error) {
-      error.should.deepEqual(new Error('Job ' + jobName + ' does not have a worker assigned to it.'));
+      error.should.deepEqual(
+        new Error('Job ' + jobName + ' does not have a worker assigned to it.'),
+      );
     }
   });
 
@@ -119,16 +134,16 @@ describe('Models/Worker', function() {
       id: 'd21dca87-435c-4533-b0af-ed9844e6b827',
       name: 'test-job-one',
       payload: JSON.stringify({
-        key: 'value'
+        key: 'value',
       }),
       data: JSON.stringify({
-        attempts: 1
+        attempts: 1,
       }),
       priority: 0,
       active: false,
       timeout: jobTimeout,
       created: new Date(),
-      failed: null
+      failed: null,
     };
 
     const worker = new Worker();
@@ -147,7 +162,9 @@ describe('Models/Worker', function() {
       await worker.executeJob(job);
       throw new Error('execute job should have thrown an error due to timeout.');
     } catch (error) {
-      error.should.deepEqual(new Error('TIMEOUT: Job id: ' + job.id + ' timed out in ' + jobTimeout  + 'ms.'));
+      error.should.deepEqual(
+        new Error('TIMEOUT: Job id: ' + job.id + ' timed out in ' + jobTimeout + 'ms.'),
+      );
     }
     jest.useRealTimers('modern');
   });
@@ -159,16 +176,16 @@ describe('Models/Worker', function() {
       id: 'd21dca87-435c-4533-b0af-ed9844e6b827',
       name: 'test-job-one',
       payload: JSON.stringify({
-        key: 'value'
+        key: 'value',
       }),
       data: JSON.stringify({
         timeout: 0,
-        attempts: 1
+        attempts: 1,
       }),
       priority: 0,
       active: false,
       created: new Date(),
-      failed: null
+      failed: null,
     };
 
     const worker = new Worker();
@@ -196,16 +213,16 @@ describe('Models/Worker', function() {
       id: 'd21dca87-435c-4533-b0af-ed9844e6b827',
       name: 'test-job-one',
       payload: JSON.stringify({
-        key: 'value'
+        key: 'value',
       }),
       data: JSON.stringify({
         timeout: 0,
-        attempts: 1
+        attempts: 1,
       }),
       priority: 0,
       active: false,
       created: new Date(),
-      failed: null
+      failed: null,
     };
 
     const worker = new Worker();
@@ -217,7 +234,7 @@ describe('Models/Worker', function() {
         // Verify params passed correctly off job and payload JSON has been parsed.
         id.should.equal(job.id);
         payload.should.deepEqual({
-          key: 'value'
+          key: 'value',
         });
 
         // Explicitly mark test as passed because the assertions
@@ -225,7 +242,7 @@ describe('Models/Worker', function() {
         // executeJobLifecycleCallback() if they throw an error. While any thrown errors will be
         // output to console, the test will still pass so won't be caught by CI testing.
         testPassed = true;
-      }
+      },
     });
 
     onStartCalled.should.equal(false);
@@ -243,16 +260,16 @@ describe('Models/Worker', function() {
       id: 'd21dca87-435c-4533-b0af-ed9844e6b827',
       name: 'test-job-one',
       payload: JSON.stringify({
-        key: 'value'
+        key: 'value',
       }),
       data: JSON.stringify({
         timeout: 0,
-        attempts: 1
+        attempts: 1,
       }),
       priority: 0,
       active: false,
       created: new Date(),
-      failed: null
+      failed: null,
     };
 
     const worker = new Worker();
@@ -260,7 +277,7 @@ describe('Models/Worker', function() {
       onStart: () => {
         testPassed = false;
         throw new Error('Should not be called.');
-      }
+      },
     });
 
     onStartCalled.should.equal(false);
@@ -283,7 +300,8 @@ describe('Models/Worker', function() {
 
     // Overwrite console.error to make sure it gets called on job lifecycle
     // callback error and is passed the error object.
-    console.error = (errorObject) => { // eslint-disable-line no-console
+    console.error = (errorObject) => {
+      // eslint-disable-line no-console
       consoleErrorCalled = true;
       errorObject.should.deepEqual(new Error('Something failed catastrophically!'));
     };
@@ -292,16 +310,16 @@ describe('Models/Worker', function() {
       id: 'd21dca87-435c-4533-b0af-ed9844e6b827',
       name: 'test-job-one',
       payload: JSON.stringify({
-        key: 'value'
+        key: 'value',
       }),
       data: JSON.stringify({
         timeout: 0,
-        attempts: 1
+        attempts: 1,
       }),
       priority: 0,
       active: false,
       created: new Date(),
-      failed: null
+      failed: null,
     };
 
     const worker = new Worker();
@@ -309,7 +327,7 @@ describe('Models/Worker', function() {
       onStart: () => {
         onStartCalled = true;
         throw new Error('Something failed catastrophically!');
-      }
+      },
     });
 
     onStartCalled.should.equal(false);
