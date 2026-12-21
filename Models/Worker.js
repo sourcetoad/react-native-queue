@@ -87,7 +87,7 @@ export default class Worker {
    * @throws Throws error if no worker is currently assigned to passed in job name.
    * @param job {object} - Job realm model object
    */
-  async executeJob(job) {
+  async executeJob(job, controller = new AbortController()) {
     // If no worker assigned to job name, throw error.
     if (!Worker.workers[job.name]) {
       throw new Error('Job ' + job.name + ' does not have a worker assigned to it.');
@@ -101,15 +101,24 @@ export default class Worker {
     const jobPayload = JSON.parse(job.payload);
 
     if (jobTimeout > 0) {
+      let timeoutTimer = null;
       let timeoutPromise = new Promise((resolve, reject) => {
-        setTimeout(() => {
+        timeoutTimer = setTimeout(() => {
+          controller.abort();
           reject(new Error('TIMEOUT: Job id: ' + jobId + ' timed out in ' + jobTimeout + 'ms.'));
         }, jobTimeout);
       });
 
-      await Promise.race([timeoutPromise, Worker.workers[jobName](jobId, jobPayload)]);
+      try {
+        await Promise.race([
+          timeoutPromise,
+          Worker.workers[jobName](jobId, jobPayload, { signal: controller.signal }),
+        ]);
+      } finally {
+        clearTimeout(timeoutTimer);
+      }
     } else {
-      await Worker.workers[jobName](jobId, jobPayload);
+      await Worker.workers[jobName](jobId, jobPayload, { signal: controller.signal });
     }
   }
 

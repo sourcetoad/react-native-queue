@@ -2627,4 +2627,370 @@ describe('Models/Queue', function () {
     jobs.length.should.equal(1);
     jobs[0].active.should.equal(false);
   });
+
+  //
+  // ORPHANED RUN TESTING
+  //
+  it('#flushQueue() should close a running job whose worker never settles.', async () => {
+    const queue = await QueueFactory();
+    const hangingJobName = 'orphan-run-hanging-job';
+    const nextJobName = 'orphan-run-next-job';
+    const events = [];
+    let signal = null;
+    let abortEventFired = false;
+    let nextJobExecuted = 0;
+
+    queue.addWorker(
+      hangingJobName,
+      (id, payload, options) => {
+        signal = options.signal;
+        signal.addEventListener('abort', () => {
+          abortEventFired = true;
+        });
+
+        return new Promise(() => {});
+      },
+      {
+        onStart: () => {
+          events.push('onStart');
+        },
+        onSuccess: () => {
+          events.push('onSuccess');
+        },
+        onFailure: () => {
+          events.push('onFailure');
+        },
+        onFailed: () => {
+          events.push('onFailed');
+        },
+        onComplete: () => {
+          events.push('onComplete');
+        },
+      },
+    );
+
+    queue.addWorker(nextJobName, () => {
+      nextJobExecuted++;
+    });
+
+    queue.createJob(hangingJobName, {}, { timeout: 0 }, false);
+    const loop = queue.start();
+    await wait();
+
+    signal.aborted.should.equal(false);
+    queue.runningJobs.size.should.equal(1);
+
+    const flushResult = queue.flushQueue();
+    should.equal(flushResult, undefined);
+    signal.aborted.should.equal(true);
+    abortEventFired.should.equal(true);
+
+    // The loop is released, so it processes a job created after the flush and then ends.
+    queue.createJob(nextJobName, {}, { timeout: 0 }, false);
+    await loop;
+    await wait();
+
+    nextJobExecuted.should.equal(1);
+    queue.status.should.equal('inactive');
+    queue.runningJobs.size.should.equal(0);
+    events.should.deepEqual(['onStart']);
+
+    const jobs = await queue.getJobs(true);
+    jobs.length.should.equal(0);
+  });
+
+  it('#start(), #stop(), #flushQueue(), #createJob(), #start() while a worker never settles should run the recreated job exactly once.', async () => {
+    const queue = await QueueFactory();
+    const jobName = 'orphan-run-recreate-job';
+    const executed = [];
+
+    queue.addWorker(jobName, (id, payload) => {
+      executed.push(payload.n);
+
+      if (payload.n === 0) {
+        return new Promise(() => {});
+      }
+    });
+
+    queue.createJob(jobName, { n: 0 }, { timeout: 0 }, false);
+    const firstLoop = queue.start();
+    await wait();
+
+    queue.stop();
+    queue.flushQueue();
+    queue.createJob(jobName, { n: 1 }, { timeout: 0 }, false);
+    const secondLoop = queue.start();
+
+    await firstLoop;
+    await secondLoop;
+    await wait(50);
+
+    executed.should.deepEqual([0, 1]);
+    queue.status.should.equal('inactive');
+    queue.runningJobs.size.should.equal(0);
+
+    const jobs = await queue.getJobs(true);
+    jobs.length.should.equal(0);
+  });
+
+  it('#flushQueue() while a job runs should not fire onSuccess or onComplete when the worker resolves afterwards.', async () => {
+    const queue = await QueueFactory();
+    const jobName = 'orphan-run-late-resolve-job';
+    const events = [];
+    let finishJob = null;
+
+    queue.addWorker(
+      jobName,
+      () => {
+        return new Promise((resolve) => {
+          finishJob = resolve;
+        });
+      },
+      {
+        onSuccess: () => {
+          events.push('onSuccess');
+        },
+        onFailure: () => {
+          events.push('onFailure');
+        },
+        onFailed: () => {
+          events.push('onFailed');
+        },
+        onComplete: () => {
+          events.push('onComplete');
+        },
+      },
+    );
+
+    queue.createJob(jobName, {}, { timeout: 0 }, false);
+    const loop = queue.start();
+    await wait();
+
+    queue.flushQueue();
+    finishJob();
+    await loop;
+    await wait();
+
+    events.should.deepEqual([]);
+    queue.status.should.equal('inactive');
+
+    const jobs = await queue.getJobs(true);
+    jobs.length.should.equal(0);
+  });
+
+  it('#flushQueue() while a job runs should not fire onFailure or onFailed when the worker rejects afterwards.', async () => {
+    const queue = await QueueFactory();
+    const jobName = 'orphan-run-late-reject-job';
+    const events = [];
+    let failJob = null;
+
+    queue.addWorker(
+      jobName,
+      () => {
+        return new Promise((resolve, reject) => {
+          failJob = reject;
+        });
+      },
+      {
+        onSuccess: () => {
+          events.push('onSuccess');
+        },
+        onFailure: () => {
+          events.push('onFailure');
+        },
+        onFailed: () => {
+          events.push('onFailed');
+        },
+        onComplete: () => {
+          events.push('onComplete');
+        },
+      },
+    );
+
+    queue.createJob(jobName, {}, { timeout: 0 }, false);
+    const loop = queue.start();
+    await wait();
+
+    queue.flushQueue();
+    failJob(new Error('worker failed after flush'));
+    await loop;
+    await wait();
+
+    events.should.deepEqual([]);
+    queue.status.should.equal('inactive');
+
+    const jobs = await queue.getJobs(true);
+    jobs.length.should.equal(0);
+  });
+
+  it('#flushQueue(jobName) should not abort or close a running job of another name.', async () => {
+    const queue = await QueueFactory();
+    const runningJobName = 'orphan-run-kept-job';
+    const flushedJobName = 'orphan-run-flushed-job';
+    const events = [];
+    let signal = null;
+    let finishJob = null;
+    let flushedJobExecuted = 0;
+
+    queue.addWorker(
+      runningJobName,
+      (id, payload, options) => {
+        signal = options.signal;
+
+        return new Promise((resolve) => {
+          finishJob = resolve;
+        });
+      },
+      {
+        onSuccess: () => {
+          events.push('onSuccess');
+        },
+        onComplete: () => {
+          events.push('onComplete');
+        },
+      },
+    );
+
+    queue.addWorker(flushedJobName, () => {
+      flushedJobExecuted++;
+    });
+
+    queue.createJob(runningJobName, {}, { timeout: 0, priority: 1 }, false);
+    queue.createJob(flushedJobName, {}, { timeout: 0 }, false);
+    const loop = queue.start();
+    await wait();
+
+    queue.flushQueue(flushedJobName);
+    await wait();
+
+    // The running job is untouched and the loop is still waiting on it.
+    signal.aborted.should.equal(false);
+    queue.runningJobs.size.should.equal(1);
+    queue.status.should.equal('active');
+    events.should.deepEqual([]);
+
+    finishJob();
+    await loop;
+
+    signal.aborted.should.equal(false);
+    events.should.deepEqual(['onSuccess', 'onComplete']);
+    flushedJobExecuted.should.equal(0);
+
+    const jobs = await queue.getJobs(true);
+    jobs.length.should.equal(0);
+  });
+
+  it('#flushQueue() called from onSuccess should not abort the signal of the job that just succeeded.', async () => {
+    const queue = await QueueFactory();
+    const jobName = 'orphan-run-flush-in-on-success-job';
+    let signal = null;
+    let abortEventFired = false;
+    let onSuccessCalled = 0;
+
+    queue.addWorker(
+      jobName,
+      async (id, payload, options) => {
+        signal = options.signal;
+        signal.addEventListener('abort', () => {
+          abortEventFired = true;
+        });
+      },
+      {
+        onSuccess: () => {
+          onSuccessCalled++;
+          queue.flushQueue();
+        },
+      },
+    );
+
+    queue.createJob(jobName, {}, { timeout: 0 }, false);
+    await queue.start();
+    await wait();
+
+    onSuccessCalled.should.equal(1);
+    signal.aborted.should.equal(false);
+    abortEventFired.should.equal(false);
+  });
+
+  it('#flushQueue() awaited inside a worker should not hang or fail the job.', async () => {
+    const queue = await QueueFactory();
+    const jobName = 'orphan-run-flush-in-worker-job';
+    const nextJobName = 'orphan-run-flush-in-worker-next-job';
+    const events = [];
+    let flushResult = null;
+    let nextJobExecuted = 0;
+
+    queue.addWorker(
+      jobName,
+      async () => {
+        flushResult = await queue.flushQueue();
+        events.push('worker passed flush');
+      },
+      {
+        onFailure: () => {
+          events.push('onFailure');
+        },
+        onFailed: () => {
+          events.push('onFailed');
+        },
+      },
+    );
+
+    queue.addWorker(nextJobName, () => {
+      nextJobExecuted++;
+    });
+
+    queue.createJob(jobName, {}, { timeout: 0 }, false);
+    await queue.start();
+    await wait();
+
+    should.equal(flushResult, undefined);
+    events.should.deepEqual(['worker passed flush']);
+    queue.status.should.equal('inactive');
+    queue.runningJobs.size.should.equal(0);
+
+    // The queue still processes jobs afterwards.
+    queue.createJob(nextJobName, {}, { timeout: 0 }, false);
+    await queue.start();
+    nextJobExecuted.should.equal(1);
+  });
+
+  it('#flushQueue() called by a worker that then throws should not fire onFailure or onFailed.', async () => {
+    const queue = await QueueFactory();
+    const jobName = 'orphan-run-flush-then-throw-job';
+    const events = [];
+
+    queue.addWorker(
+      jobName,
+      () => {
+        queue.flushQueue();
+        throw new Error('worker failed after flush');
+      },
+      {
+        onSuccess: () => {
+          events.push('onSuccess');
+        },
+        onFailure: () => {
+          events.push('onFailure');
+        },
+        onFailed: () => {
+          events.push('onFailed');
+        },
+        onComplete: () => {
+          events.push('onComplete');
+        },
+      },
+    );
+
+    queue.createJob(jobName, {}, { timeout: 0 }, false);
+    await queue.start();
+    await wait();
+
+    events.should.deepEqual([]);
+    queue.status.should.equal('inactive');
+    queue.runningJobs.size.should.equal(0);
+
+    const jobs = await queue.getJobs(true);
+    jobs.length.should.equal(0);
+  });
 });

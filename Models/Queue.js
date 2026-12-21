@@ -357,17 +357,40 @@ export class Queue {
     const jobId = job.id;
     const jobPayload = JSON.parse(job.payload);
 
-    // Track the run so getConcurrentJobs() never selects a job that is running right now.
-    this.runningJobs.set(jobId, { jobName });
+    // Track the run so getConcurrentJobs() never selects a job that is running right now,
+    // and so flushQueue() can abort its signal and close it.
+    const run = {
+      jobName,
+      controller: new AbortController(),
+      isFlushed: false,
+      flushed: null,
+      close: null,
+    };
+
+    run.flushed = new Promise((resolve) => {
+      run.close = resolve;
+    });
+
+    this.runningJobs.set(jobId, run);
 
     // Fire onStart job lifecycle callback
     this.worker.executeJobLifecycleCallback('onStart', jobName, jobId, jobPayload);
 
     try {
       try {
-        await this.worker.executeJob(job);
+        const execution = this.worker.executeJob(job, run.controller);
+
+        // A flushed run is no longer awaited, so a late worker rejection must not go unhandled.
+        execution.catch(() => {});
+
+        await Promise.race([execution, run.flushed]);
       } finally {
         this.runningJobs.delete(jobId);
+      }
+
+      // Job was flushed while running. Its row is deleted, so there is nothing left to update or report.
+      if (run.isFlushed) {
+        return;
       }
 
       // On successful job completion, remove job
@@ -379,6 +402,10 @@ export class Queue {
       this.worker.executeJobLifecycleCallback('onSuccess', jobName, jobId, jobPayload);
       this.worker.executeJobLifecycleCallback('onComplete', jobName, jobId, jobPayload);
     } catch (error) {
+      if (run.isFlushed) {
+        return;
+      }
+
       // Handle job failure logic, including retries.
       let jobData = JSON.parse(job.data);
       const errorMessage = error?.message || '';
@@ -443,6 +470,17 @@ export class Queue {
         this.realm.deleteAll();
       });
     }
+
+    // Close the runs of the deleted jobs that are running right now.
+    this.runningJobs.forEach((run) => {
+      if (jobName && run.jobName !== jobName) {
+        return;
+      }
+
+      run.isFlushed = true;
+      run.controller.abort();
+      run.close();
+    });
   }
 }
 
