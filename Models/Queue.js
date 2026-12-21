@@ -21,6 +21,8 @@ export class Queue {
     this.realm = null;
     this.worker = new Worker();
     this.status = 'inactive';
+    this.loopId = null;
+    this.runningJobs = new Map();
   }
 
   /**
@@ -141,30 +143,16 @@ export class Queue {
 
     this.status = 'active';
 
-    // Get jobs to process
-    const startTime = Date.now();
-    let lifespanRemaining = null;
-    let concurrentJobs = [];
+    // Each start() owns one loop. A loop that was stopped ends after its current jobs, it never resumes.
+    const loopId = {};
+    this.loopId = loopId;
 
-    if (lifespan !== 0) {
-      lifespanRemaining = lifespan - (Date.now() - startTime);
-      lifespanRemaining = lifespanRemaining === 0 ? -1 : lifespanRemaining; // Handle exactly zero lifespan remaining edge case.
-      concurrentJobs = await this.getConcurrentJobs(lifespanRemaining);
-    } else {
-      concurrentJobs = await this.getConcurrentJobs();
-    }
+    try {
+      // Get jobs to process
+      const startTime = Date.now();
+      let lifespanRemaining = null;
+      let concurrentJobs = [];
 
-    while (this.status === 'active' && concurrentJobs.length) {
-      // Loop over jobs and process them concurrently.
-      const processingJobs = concurrentJobs.map((job) => {
-        return this.processJob(job);
-      });
-
-      // Promise Reflect ensures all processingJobs resolve so
-      // we don't break await early if one of the jobs fails.
-      await Promise.all(processingJobs.map(promiseReflect));
-
-      // Get next batch of jobs.
       if (lifespan !== 0) {
         lifespanRemaining = lifespan - (Date.now() - startTime);
         lifespanRemaining = lifespanRemaining === 0 ? -1 : lifespanRemaining; // Handle exactly zero lifespan remaining edge case.
@@ -172,9 +160,37 @@ export class Queue {
       } else {
         concurrentJobs = await this.getConcurrentJobs();
       }
-    }
 
-    this.status = 'inactive';
+      while (this.status === 'active' && this.loopId === loopId && concurrentJobs.length) {
+        // Loop over jobs and process them concurrently.
+        const processingJobs = concurrentJobs.map((job) => {
+          return this.processJob(job);
+        });
+
+        // Promise Reflect ensures all processingJobs resolve so
+        // we don't break await early if one of the jobs fails.
+        await Promise.all(processingJobs.map(promiseReflect));
+
+        // A stopped loop ends here, before it marks another batch of jobs as active.
+        if (this.status !== 'active' || this.loopId !== loopId) {
+          break;
+        }
+
+        // Get next batch of jobs.
+        if (lifespan !== 0) {
+          lifespanRemaining = lifespan - (Date.now() - startTime);
+          lifespanRemaining = lifespanRemaining === 0 ? -1 : lifespanRemaining; // Handle exactly zero lifespan remaining edge case.
+          concurrentJobs = await this.getConcurrentJobs(lifespanRemaining);
+        } else {
+          concurrentJobs = await this.getConcurrentJobs();
+        }
+      }
+    } finally {
+      // Only the current loop may mark the queue as inactive.
+      if (this.loopId === loopId) {
+        this.status = 'inactive';
+      }
+    }
   }
 
   /**
@@ -187,6 +203,7 @@ export class Queue {
    */
   stop() {
     this.status = 'inactive';
+    this.loopId = null;
   }
 
   /**
@@ -250,7 +267,7 @@ export class Queue {
             ['priority', true],
             ['created', false],
           ]),
-      );
+      ).filter((job) => !this.runningJobs.has(job.id));
 
       if (jobs.length) {
         nextJob = jobs[0];
@@ -276,13 +293,15 @@ export class Queue {
             nextJob.name +
             '" AND active == TRUE AND failed == null)';
 
-        const allRelatedJobs = this.realm
-          .objects('Job')
-          .filtered(allRelatedJobsQuery)
-          .sorted([
-            ['priority', true],
-            ['created', false],
-          ]);
+        const allRelatedJobs = Array.from(
+          this.realm
+            .objects('Job')
+            .filtered(allRelatedJobsQuery)
+            .sorted([
+              ['priority', true],
+              ['created', false],
+            ]),
+        ).filter((job) => !this.runningJobs.has(job.id));
 
         let jobsToMarkActive = allRelatedJobs.slice(0, concurrency);
 
@@ -338,11 +357,18 @@ export class Queue {
     const jobId = job.id;
     const jobPayload = JSON.parse(job.payload);
 
+    // Track the run so getConcurrentJobs() never selects a job that is running right now.
+    this.runningJobs.set(jobId, { jobName });
+
     // Fire onStart job lifecycle callback
     this.worker.executeJobLifecycleCallback('onStart', jobName, jobId, jobPayload);
 
     try {
-      await this.worker.executeJob(job);
+      try {
+        await this.worker.executeJob(job);
+      } finally {
+        this.runningJobs.delete(jobId);
+      }
 
       // On successful job completion, remove job
       this.realm.write(() => {
