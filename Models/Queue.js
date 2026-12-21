@@ -144,7 +144,7 @@ export class Queue {
     this.status = 'active';
 
     // Each start() owns one loop. A loop that was stopped ends after its current jobs, it never resumes.
-    const loopId = {};
+    const loopId = { lifespan };
     this.loopId = loopId;
 
     try {
@@ -189,6 +189,10 @@ export class Queue {
       // Only the current loop may mark the queue as inactive.
       if (this.loopId === loopId) {
         this.status = 'inactive';
+      } else if (this.loopId && this.loopId.lifespan === 0 && this.status === 'inactive') {
+        // The queue was started again after this loop was stopped, and that newer loop already ran out of
+        // jobs while this one was busy. Start again so a job this loop put back for a retry is picked up.
+        this.start().catch(() => {});
       }
     }
   }
