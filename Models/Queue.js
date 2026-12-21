@@ -145,30 +145,14 @@ export class Queue {
 
     this.status = 'active';
 
-    // Get jobs to process
-    const startTime = Date.now();
-    let lifespanRemaining = null;
-    let concurrentJobs = [];
+    // Always reset status, even if a database call throws (e.g. SQLITE_BUSY, disk full); otherwise
+    // the queue would stay 'active' and start()/createJob() could never restart it until relaunch.
+    try {
+      // Get jobs to process
+      const startTime = Date.now();
+      let lifespanRemaining = null;
+      let concurrentJobs = [];
 
-    if (lifespan !== 0) {
-      lifespanRemaining = lifespan - (Date.now() - startTime);
-      lifespanRemaining = lifespanRemaining === 0 ? -1 : lifespanRemaining; // Handle exactly zero lifespan remaining edge case.
-      concurrentJobs = await this.getConcurrentJobs(lifespanRemaining);
-    } else {
-      concurrentJobs = await this.getConcurrentJobs();
-    }
-
-    while (this.status === 'active' && concurrentJobs.length) {
-      // Loop over jobs and process them concurrently.
-      const processingJobs = concurrentJobs.map((job) => {
-        return this.processJob(job);
-      });
-
-      // Promise Reflect ensures all processingJobs resolve so
-      // we don't break await early if one of the jobs fails.
-      await Promise.all(processingJobs.map(promiseReflect));
-
-      // Get next batch of jobs.
       if (lifespan !== 0) {
         lifespanRemaining = lifespan - (Date.now() - startTime);
         lifespanRemaining = lifespanRemaining === 0 ? -1 : lifespanRemaining; // Handle exactly zero lifespan remaining edge case.
@@ -176,9 +160,29 @@ export class Queue {
       } else {
         concurrentJobs = await this.getConcurrentJobs();
       }
-    }
 
-    this.status = 'inactive';
+      while (this.status === 'active' && concurrentJobs.length) {
+        // Loop over jobs and process them concurrently.
+        const processingJobs = concurrentJobs.map((job) => {
+          return this.processJob(job);
+        });
+
+        // Promise Reflect ensures all processingJobs resolve so
+        // we don't break await early if one of the jobs fails.
+        await Promise.all(processingJobs.map(promiseReflect));
+
+        // Get next batch of jobs.
+        if (lifespan !== 0) {
+          lifespanRemaining = lifespan - (Date.now() - startTime);
+          lifespanRemaining = lifespanRemaining === 0 ? -1 : lifespanRemaining; // Handle exactly zero lifespan remaining edge case.
+          concurrentJobs = await this.getConcurrentJobs(lifespanRemaining);
+        } else {
+          concurrentJobs = await this.getConcurrentJobs();
+        }
+      }
+    } finally {
+      this.status = 'inactive';
+    }
   }
 
   /**

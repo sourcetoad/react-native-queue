@@ -1,12 +1,19 @@
 // Define globals for eslint.
-/* global describe it beforeEach afterEach */
+/* global describe it beforeEach afterEach jest */
+
+// Pass-through wrapper so tests can observe the connection Database opens.
+jest.mock('react-native-nitro-sqlite', () => {
+  const actual = jest.requireActual('react-native-nitro-sqlite');
+  return { ...actual, open: jest.fn(actual.open) };
+});
 
 // Load dependencies
+import { open } from 'react-native-nitro-sqlite';
 import should from 'should'; // eslint-disable-line no-unused-vars
 import { resetAllDatabases } from 'react-native-nitro-sqlite/mock';
 import QueueFactory from '../Models/Queue';
 import Worker from '../Models/Worker';
-import Database from '../config/Database';
+import Database, { BUSY_TIMEOUT_MS } from '../config/Database';
 
 function resetAll() {
   Database.close();
@@ -101,6 +108,51 @@ describe('SQLite storage', function () {
     const { rows } = queue.db.execute('PRAGMA user_version');
 
     rows._array[0].user_version.should.equal(1);
+  });
+
+  it('sets busy_timeout before switching to WAL', async () => {
+    // better-sqlite3 (behind the Jest mock) already defaults to a 5000ms timeout, unlike native
+    // SQLite (0ms), so check the statements Database sends rather than the resulting value.
+    let connection = null;
+    const actualOpen = jest.requireActual('react-native-nitro-sqlite').open;
+    open.mockImplementationOnce((options) => {
+      connection = actualOpen(options);
+      jest.spyOn(connection, 'execute');
+      return connection;
+    });
+
+    Database.getInstance().should.equal(connection);
+
+    const queries = Array.from(connection.execute.mock.calls, (call) => call[0]);
+    queries
+      .slice(0, 2)
+      .should.deepEqual([`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`, 'PRAGMA journal_mode = WAL']);
+  });
+
+  it('start() resets status to inactive when a database call throws', async () => {
+    const queue = await QueueFactory();
+    const processed = [];
+    queue.addWorker('job-name', (id) => {
+      processed.push(id);
+    });
+    const id = queue.createJob('job-name', {}, {}, false);
+
+    const execute = queue.db.execute;
+    queue.db.execute = () => {
+      throw new Error('SQLITE_BUSY');
+    };
+
+    try {
+      await queue.start().should.be.rejectedWith('SQLITE_BUSY');
+    } finally {
+      queue.db.execute = execute;
+    }
+
+    queue.status.should.equal('inactive');
+
+    // The queue can be started again and processes the job.
+    await queue.start();
+    processed.should.deepEqual([id]);
   });
 
   it('flushQueue(name) binds the job name safely', async () => {

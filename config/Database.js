@@ -29,6 +29,9 @@ const MIGRATIONS = [
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
+// How long a statement waits for a lock held by another connection before throwing SQLITE_BUSY.
+export const BUSY_TIMEOUT_MS = 5000;
+
 // Stored on globalThis so a Fast Refresh re-evaluation of this module reuses the
 // open connection; nitro-sqlite throws when a managed connection is opened twice.
 const GLOBAL_KEY = '__reactNativeQueueDatabase';
@@ -75,6 +78,9 @@ export default class Database {
       const db = open({ name: Config.SQLITE_NAME });
 
       try {
+        // Wait (instead of failing immediately with SQLITE_BUSY) when another connection holds the
+        // lock, e.g. a second JS runtime or app extension. Realm's write() waited the same way.
+        db.execute(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
         db.execute('PRAGMA journal_mode = WAL');
         migrate(db);
       } catch (error) {
