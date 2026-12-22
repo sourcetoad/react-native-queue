@@ -17,7 +17,7 @@
   "author": "Reid Mayo",
   "repository": {
     "type": "git",
-    "url": "https://github.com/sourcetoad/react-native-queue.git"
+    "url": "git+https://github.com/sourcetoad/react-native-queue.git"
   },
   "files": [
     "config",
