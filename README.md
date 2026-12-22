@@ -19,6 +19,7 @@ A React Native at-least-once priority job queue / task queue backed by persisten
 - [Installation](#installation)
 - [Basic Usage](#basic-usage)
 - [Options and Job Lifecycle Callbacks](#options-and-job-lifecycle-callbacks)
+- [Cancelling Running Jobs](#cancelling-running-jobs)
 - [Testing with Jest](#testing-with-jest)
 - [Caveats](#caveats)
 - [Advanced Usage Examples](#advanced-usage-examples)
@@ -250,6 +251,40 @@ queue.createJob(
   },
 );
 ```
+
+## Cancelling Running Jobs
+
+Worker functions receive a third argument, `{ signal }`. The signal is an [AbortSignal](https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal) that belongs to that one run of the job. It is aborted when:
+
+- the job reaches its timeout, or
+- `queue.flushQueue()` deletes the job while it is running (`queue.flushQueue('job-name')` only aborts running jobs with that name).
+
+```js
+queue.addWorker('upload-file', async (id, payload, { signal }) => {
+  // Pass the signal on to anything that supports it, so the work actually stops.
+  const response = await fetch(payload.url, { method: 'POST', body: payload.body, signal });
+  const upload = await response.json();
+
+  // Job chain: don't create the next job if this run was cancelled while it was working.
+  // Check right before createJob(), after the last await.
+  if (signal.aborted) {
+    return;
+  }
+
+  queue.createJob('confirm-upload', { uploadId: upload.id });
+});
+```
+
+**queue.flushQueue()** deletes the jobs and also closes the ones that this queue instance is running right now: their signal is aborted and the queue stops waiting for them, even if the worker function never settles. A job closed this way fires no further lifecycle callbacks (no onSuccess, onFailure, onFailed or onComplete), and the queue carries on with the next job.
+
+**queue.stop()** does not abort anything. Jobs that are already running finish normally and fire their lifecycle callbacks, then processing ends. Calling `queue.start()` (or `queue.createJob()`) afterwards starts processing again without waiting for those jobs, and never runs a job that this queue instance is still running a second time.
+
+Things to keep in mind:
+
+- **A worker that ignores the signal keeps running in the background** after a flush or a timeout. The queue has moved on, but JavaScript cannot stop a function from the outside. Listen for the signal's `abort` event or check `signal.aborted`, and pass the signal on to `fetch` and similar APIs.
+- **Job chain workers should check `signal.aborted` before calling `queue.createJob()`**, otherwise a flushed or timed out run can still add its next job to the queue.
+- **Cancelling is scoped to the queue instance.** `queue.flushQueue()` only aborts and closes jobs that this queue instance is running, and only this queue instance knows not to run them a second time. Another instance created with `queueFactory()` (for example in an OS background task) deletes the same jobs from the database, but does not know about runs started by this one.
+- **Worker functions that declared their own third parameter now receive `{ signal }` there.** For example `async (id, payload, retries = 3) => {}` will no longer get its default value.
 
 ## Testing with Jest
 

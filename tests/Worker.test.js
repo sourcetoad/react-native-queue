@@ -340,4 +340,150 @@ describe('Models/Worker', function () {
     // Re-apply console.error.
     console.error = consoleErrorCache; // eslint-disable-line no-console
   });
+
+  it('#executeJob() should pass an abort signal to the worker function.', async () => {
+    const job = {
+      id: 'd21dca87-435c-4533-b0af-ed9844e6b827',
+      name: 'test-job-signal',
+      payload: JSON.stringify({
+        key: 'value',
+      }),
+      timeout: 0,
+    };
+
+    const controller = new AbortController();
+    const receivedArguments = [];
+
+    const worker = new Worker();
+    worker.addWorker('test-job-signal', async (...workerArguments) => {
+      receivedArguments.push(workerArguments);
+    });
+
+    await worker.executeJob(job, controller);
+
+    receivedArguments.length.should.equal(1);
+    receivedArguments[0].length.should.equal(3);
+    receivedArguments[0][0].should.equal(job.id);
+    receivedArguments[0][1].should.deepEqual({ key: 'value' });
+    Object.keys(receivedArguments[0][2]).should.deepEqual(['signal']);
+    should.equal(receivedArguments[0][2].signal, controller.signal);
+    controller.signal.aborted.should.equal(false);
+  });
+
+  it('#executeJob() should create its own abort signal if called with one argument.', async () => {
+    const signals = [];
+
+    const worker = new Worker();
+    worker.addWorker('test-job-own-signal', async (id, payload, { signal }) => {
+      signals.push(signal);
+    });
+
+    // Without a timeout.
+    await worker.executeJob({
+      id: 'd21dca87-435c-4533-b0af-ed9844e6b827',
+      name: 'test-job-own-signal',
+      payload: JSON.stringify({}),
+      timeout: 0,
+    });
+
+    // With a timeout.
+    await worker.executeJob({
+      id: 'd21dca87-435c-4533-b0af-ed9844e6b828',
+      name: 'test-job-own-signal',
+      payload: JSON.stringify({}),
+      timeout: 100,
+    });
+
+    signals.length.should.equal(2);
+    should.equal(typeof signals[0].addEventListener, 'function');
+    should.equal(typeof signals[1].addEventListener, 'function');
+    should.notEqual(signals[0], signals[1]);
+    signals[0].aborted.should.equal(false);
+    signals[1].aborted.should.equal(false);
+  });
+
+  it('#executeJob() should abort the signal when the job times out.', async () => {
+    const jobTimeout = 20;
+
+    const job = {
+      id: 'd21dca87-435c-4533-b0af-ed9844e6b827',
+      name: 'test-job-timeout-signal',
+      payload: JSON.stringify({}),
+      timeout: jobTimeout,
+    };
+
+    let signal = null;
+    let abortEventFired = false;
+
+    const worker = new Worker();
+    worker.addWorker('test-job-timeout-signal', (id, payload, options) => {
+      signal = options.signal;
+      signal.addEventListener('abort', () => {
+        abortEventFired = true;
+      });
+
+      return new Promise(() => {});
+    });
+
+    try {
+      await worker.executeJob(job);
+      throw new Error('execute job should have thrown an error due to timeout.');
+    } catch (error) {
+      error.should.deepEqual(
+        new Error('TIMEOUT: Job id: ' + job.id + ' timed out in ' + jobTimeout + 'ms.'),
+      );
+    }
+
+    signal.aborted.should.equal(true);
+    abortEventFired.should.equal(true);
+  });
+
+  it('#executeJob() should clear the timeout timer when the job settles before the timeout.', async () => {
+    jest.useFakeTimers('modern');
+
+    try {
+      const worker = new Worker();
+      const controller = new AbortController();
+
+      worker.addWorker('test-job-timer-success', async () => {});
+      worker.addWorker('test-job-timer-failure', async () => {
+        throw new Error('worker failed');
+      });
+
+      await worker.executeJob(
+        {
+          id: 'd21dca87-435c-4533-b0af-ed9844e6b827',
+          name: 'test-job-timer-success',
+          payload: JSON.stringify({}),
+          timeout: 1000,
+        },
+        controller,
+      );
+
+      jest.getTimerCount().should.equal(0);
+
+      try {
+        await worker.executeJob(
+          {
+            id: 'd21dca87-435c-4533-b0af-ed9844e6b828',
+            name: 'test-job-timer-failure',
+            payload: JSON.stringify({}),
+            timeout: 1000,
+          },
+          controller,
+        );
+        throw new Error('execute job should have thrown the worker error.');
+      } catch (error) {
+        error.should.deepEqual(new Error('worker failed'));
+      }
+
+      jest.getTimerCount().should.equal(0);
+
+      // No timeout fires later, so the signal is never aborted.
+      jest.advanceTimersByTime(2000);
+      controller.signal.aborted.should.equal(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
